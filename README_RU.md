@@ -68,7 +68,7 @@ Featuring live Server-Sent Events (SSE), instant report ingestion via webhooks, 
         │ 2. Webhook report processor (/api/webhook/report)
         ▼
 ┌────────────────────────────────────────────────────────┐
-│                      CHOREO v2.7.0                     │
+│                      CHOREO v2.7.5                     │
 │                                                        │
 │  [ Express API + SSE Bus ] ─── (port 3000)             │
 │            ▲                                           │
