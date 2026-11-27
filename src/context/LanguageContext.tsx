@@ -179,6 +179,35 @@ export interface Translations {
   copied: string;
   simulateReport: string;
   simulating: string;
+
+  // Authentication
+  loginTitle: string;
+  loginSubtitle: string;
+  username: string;
+  password: string;
+  signInBtn: string;
+  signingIn: string;
+  loginError: string;
+  logout: string;
+  loggedInAs: string;
+  securityNotice: string;
+  defaultCredentialsHint: string;
+
+  // Password Change
+  changePassword: string;
+  forceChangePasswordTitle: string;
+  forceChangePasswordDesc: string;
+  currentPassword: string;
+  newPassword: string;
+  confirmNewPassword: string;
+  savePasswordBtn: string;
+  savingPasswordBtn: string;
+  passwordChangedSuccess: string;
+  passwordMismatch: string;
+  passwordTooShort: string;
+  passwordCannotBeAdmin: string;
+  cancelBtn: string;
+  mandatoryChangeBadge: string;
 }
 
 const translations: Record<Language, Translations> = {
@@ -358,7 +387,36 @@ const translations: Record<Language, Translations> = {
     copyConfig: 'Copy Snippet',
     copied: 'Copied!',
     simulateReport: 'Simulate Sample Report',
-    simulating: 'Simulating...'
+    simulating: 'Simulating...',
+
+    // Authentication
+    loginTitle: 'Sign in to Choreo',
+    loginSubtitle: 'Enter administrator credentials to access Puppet infrastructure control plane',
+    username: 'Username',
+    password: 'Password',
+    signInBtn: 'Sign In',
+    signingIn: 'Signing in...',
+    loginError: 'Invalid username or password',
+    logout: 'Log out',
+    loggedInAs: 'Logged in as',
+    securityNotice: 'Protected infrastructure dashboard',
+    defaultCredentialsHint: 'Default credentials: admin / admin (configured via server environment)',
+
+    // Password Change
+    changePassword: 'Change Password',
+    forceChangePasswordTitle: 'Change Default Password Required',
+    forceChangePasswordDesc: 'Security requirement: you are logged in using default factory credentials. Please set a new strong administrator password before accessing the Puppet control plane.',
+    currentPassword: 'Current Password',
+    newPassword: 'New Password',
+    confirmNewPassword: 'Confirm New Password',
+    savePasswordBtn: 'Update Password & Proceed',
+    savingPasswordBtn: 'Updating password...',
+    passwordChangedSuccess: 'Password changed successfully! Secure access updated.',
+    passwordMismatch: 'New password and confirmation do not match',
+    passwordTooShort: 'New password must be at least 8 characters long',
+    passwordCannotBeAdmin: 'New password cannot be "admin"',
+    cancelBtn: 'Cancel',
+    mandatoryChangeBadge: 'SECURITY REQUIREMENT'
   },
   ru: {
     // Navigation
@@ -536,7 +594,36 @@ const translations: Record<Language, Translations> = {
     copyConfig: 'Скопировать фрагмент',
     copied: 'Скопировано!',
     simulateReport: 'Смоделировать тестовый отчет',
-    simulating: 'Отправка...'
+    simulating: 'Отправка...',
+
+    // Authentication
+    loginTitle: 'Вход в Choreo',
+    loginSubtitle: 'Введите учётные данные администратора для доступа к управлению серверами Puppet',
+    username: 'Имя пользователя',
+    password: 'Пароль',
+    signInBtn: 'Войти в систему',
+    signingIn: 'Вход...',
+    loginError: 'Неверное имя пользователя или пароль',
+    logout: 'Выйти',
+    loggedInAs: 'Вы вошли как',
+    securityNotice: 'Защищённая панель управления инфраструктурой',
+    defaultCredentialsHint: 'Учётные данные по умолчанию: admin / admin (настраиваются через переменные окружения)',
+
+    // Password Change
+    changePassword: 'Сменить пароль',
+    forceChangePasswordTitle: 'Требуется смена пароля по умолчанию',
+    forceChangePasswordDesc: 'Требование безопасности: вы выполнили вход с заводским паролем «admin». В целях защиты Puppet-инфраструктуры установите новый надёжный пароль администратора.',
+    currentPassword: 'Текущий пароль',
+    newPassword: 'Новый пароль',
+    confirmNewPassword: 'Подтвердите новый пароль',
+    savePasswordBtn: 'Сохранить пароль и продолжить',
+    savingPasswordBtn: 'Сохранение пароля...',
+    passwordChangedSuccess: 'Пароль успешно изменён! Защита обновлена.',
+    passwordMismatch: 'Новый пароль и подтверждение не совпадают',
+    passwordTooShort: 'Новый пароль должен содержать минимум 8 символов',
+    passwordCannotBeAdmin: 'Новый пароль не может быть «admin»',
+    cancelBtn: 'Отмена',
+    mandatoryChangeBadge: 'ТРЕБОВАНИЕ БЕЗОПАСНОСТИ'
   }
 };
 
