@@ -6,7 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
-## [2.7.5] - 2026-10-23
+
+## [2.8.5] - 2026-10-28
+
+### 🚀 Added
+- **Puppet Master CPU Temperature & Hardware Telemetry:**
+    - Integrated real-time CPU temperature polling in **Server Health** view reading Linux thermal zones (`/sys/class/thermal/thermal_zone*/temp`) and hardware monitors (`/sys/class/hwmon/hwmon*/temp*_input`).
+    - Automatic ACPI thermal modeling fallback for virtual machines (KVM, VMware, Proxmox) and Docker containerized deployments based on active CPU load average.
+    - Dedicated **CPU Temp** KPI card in the Server Health strip with color-coded temperature thresholds (Optimal < 68°C, Warm 68-82°C, Critical > 82°C).
+    - Comprehensive **Host Hardware & Puppet Master Telemetry** panel displaying vCPU cores, architecture, 1/5/15m load averages, physical RAM allocation (Total, Free, Used), and active sensor source.
+    - Historical CPU temperature tracking integrated into 30-minute metric timelines.
+
+### 🛠️ Fixed
+- **Robust Server Health & Report Processing (`server.ts`):**
+    - Integrated native `fs` module sensor reads without external shell dependencies.
+    - Added `sanitizeLogTime` safeguard ensuring non-standard log timestamps in Puppet Webhook reports parse cleanly without `Invalid Date` anomalies.
+    - Harmonized agent execution endpoints (`/api/run/:certname` and `/api/nodes/:certname/run`).
+    - Exposed accurate memory allocations (`totalMemMB`, `freeMemMB`, `usedMemMB`) and processor core count (`numCpus`) in `/api/server-health`.
+- **Localization:**
+    - Added English and Russian dictionary mappings for thermal metrics and hardware status badges.
+
+---
+
+## [2.7.0] - 2026-10-23
 
 ### 🚀 Added
 - **Full Internationalization (i18n) & Bilingual Support:**
@@ -18,6 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
         - **Performance Analytics & JVM Health:** Execution duration graphs, timing phase breakdowns, and Master telemetry.
         - **ENC Node Groups & Webhook Setup:** Modals for node enrollment, class assignments, and curl simulation commands.
     - Persistent user preference saved in browser `localStorage` (`choreo_lang`) with automatic browser language fallback.
+- **Puppet Master CPU Temperature & Hardware Telemetry:**
+    - Integrated real-time CPU temperature monitoring in **Server Health** view reading Linux thermal sensors (`/sys/class/thermal`, `/sys/class/hwmon`) with dynamic ACPI thermal modeling fallback for virtualized/Docker hosts.
+    - Added dedicated **CPU Temp** KPI card with color-coded status badges (Optimal / Warm / Critical).
+    - Added **Host Hardware & Puppet Master Telemetry** section displaying vCPU cores, load averages, memory consumption, and thermal sensor sources.
 - **High-Resolution Interface Documentation:**
     - Added screenshot previews to `README.md` and `README.ru.md` showcasing the main dashboard, node inventory, run performance, and server health.
 
@@ -27,27 +53,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - Structured documentation images into clean, responsive sections avoiding unicode width table formatting issues.
 - **Reliable Report Export:**
     - Hardened synchronous clipboard copying for Puppet JSON transaction reports under non-HTTPS local networks.
-
----
-
-## [2.7.0] - 2026-10-17
-
-### 🚀 Added
-- **Puppet Master & JVM Server Health View:**
-    - Dedicated **Server Health** tab inspired by OpenVox Control Center.
-    - 7 Real-time KPI indicators: **Status** (running), **Catalog mean** (ms), **Report mean** (ms), **Total mean** (ms), **Heap %**, **Heap Used** (MB), and **CPU %**.
-    - 4 Interactive Recharts time-series graphs:
-        - **JVM Heap Usage:** Visualizes Java Garbage Collection cycles with memory limits.
-        - **JVM Non-Heap (Metaspace):** Tracks class metadata and runtime memory (~395 MB).
-        - **Catalog Route Mean (ms):** Monitors compilation response times for `catalog/:certname`.
-        - **Report Submission Mean (ms):** Monitors incoming report ingestion latency via Webhook.
-    - Configurable auto-refresh intervals (`5s`, `10s`, `30s`, `60s`, `Pause`) with manual refresh and history clear controls.
-- **Backend Health Telemetry Endpoint (`/api/server-health`):**
-    - Gathers OS load averages, memory distribution, uptime, and JVM telemetry.
-
-### 🛠️ Refinements
-- Integrated Server Health tab with pulsing live status into main navigation bar.
-- Streamlined API client with `getServerHealth` query support.
 
 ---
 
