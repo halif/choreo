@@ -10,14 +10,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.8.5] - 2026-10-28
 
 ### 🚀 Added
-- **Built-in Dashboard Authentication & Access Protection:**
-    - Dedicated, stylish `/login` authentication screen with Choreo branding, password visibility toggle, and instantaneous EN/RU language switcher.
-    - Token-based session authentication with Bearer token headers on all API requests and SSE live event streams (`/api/events?token=...`).
-    - Global route protection on `/api/*` with seamless exemption for Puppet Master webhook reports (`/api/reports` and `/api/webhook/report`), keeping background catalog reporting fully functional.
-    - **Mandatory Default Password Change:** Automatic detection of factory credentials (`admin / admin`). On first login, a non-dismissible security modal requires the administrator to set a strong, custom password (min 8 characters, cannot be 'admin') before proceeding to the dashboard.
-    - Persistent credential configuration saved securely to `data/choreo_auth.json`.
-    - Header profile badge with active administrator username, role indicator, voluntary password change button (`KeyRound`), and one-click Logout button.
-    - Environment variable configuration via `CHOREO_AUTH_ENABLED`, `CHOREO_ADMIN_USER`, `CHOREO_ADMIN_PASSWORD`, and optional `CHOREO_WEBHOOK_TOKEN`.
 - **Puppet Master CPU Temperature & Hardware Telemetry:**
     - Integrated real-time CPU temperature polling in **Server Health** view reading Linux thermal zones (`/sys/class/thermal/thermal_zone*/temp`) and hardware monitors (`/sys/class/hwmon/hwmon*/temp*_input`).
     - Automatic ACPI thermal modeling fallback for virtual machines (KVM, VMware, Proxmox) and Docker containerized deployments based on active CPU load average.
@@ -32,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - Harmonized agent execution endpoints (`/api/run/:certname` and `/api/nodes/:certname/run`).
     - Exposed accurate memory allocations (`totalMemMB`, `freeMemMB`, `usedMemMB`) and processor core count (`numCpus`) in `/api/server-health`.
 - **Localization:**
-    - Added English and Russian dictionary mappings for authentication and thermal metrics.
+    - Added English and Russian dictionary mappings for thermal metrics and hardware status badges.
 
 ---
 
