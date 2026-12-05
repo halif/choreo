@@ -1,16 +1,16 @@
-# 🎭 Choreo v2.8.5
+# 🎭 Choreo v2.9.0
 
 > **Modern, Real-Time Web Dashboard & Control Plane for Puppet Master & Fleet Infrastructure**
 
 [![CI/CD Pipeline](https://github.com/halif/choreo/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/halif/choreo/actions/workflows/ci-cd.yml)
-[![Release](https://img.shields.io/badge/release-v2.7.0-amber.svg)](https://github.com/halif/choreo/releases)
+[![Release](https://img.shields.io/badge/release-v2.9.0-amber.svg)](https://github.com/halif/choreo/releases)
 [![Docker](https://img.shields.io/badge/docker-ghcr.io-blue.svg)](https://github.com/halif/choreo/pkgs/container/choreo)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Puppet](https://img.shields.io/badge/puppet-7.x%20%7C%208.x-orange.svg)](https://puppet.com/)
 [![React](https://img.shields.io/badge/frontend-React%2019%20%2B%20Tailwind-61dafb.svg)](https://reactjs.org/)
 [![Node.js](https://img.shields.io/badge/backend-Express%20%2B%20TypeScript-green.svg)](https://nodejs.org/)
 
-[🇷🇺 Русская версия (README.ru.md)](./README_RU.md)
+[🇷🇺 Русская версия (README_RU.md)](./README_RU.md)
 
 ---
 
@@ -44,7 +44,9 @@ Featuring live Server-Sent Events (SSE), instant report ingestion via webhooks, 
 
 ## ✨ Features
 
+- 🔐 **Built-in Authentication & Access Control:** Dedicated `/login` screen, Bearer token sessions, global API protection, mandatory first-login default password change (`admin / admin`), and optional webhook token security (`CHOREO_WEBHOOK_TOKEN`).
 - 🌐 **Bilingual Interface & Live Language Switcher:** Instant, zero-reload switching between English and Russian with persistent preference saving in `localStorage`.
+- 🩺 **Puppet Master Hardware & CPU Temperature Monitoring:** Real-time CPU temperature polling using Linux hardware thermal zones (`/sys/class/thermal`, `/sys/class/hwmon`) with dynamic ACPI modeling fallback for Docker and virtualized hosts.
 - 🖥️ **Live Node Fleet Inventory:** View node statuses (`unchanged`, `changed`, `failed`, `unresponsive`), FQDN, IPs, operating systems, assigned classes, and environments.
 - ⚡ **One-Click Agent Runs:** Trigger `puppet agent -t` directly on individual nodes or batch execute across the entire fleet.
 - 🔍 **Native Facter 4 Ingestion & Live Sync:** Ingest structured facts directly (`facter -p --json`) with auto-detected OS distributions, network interfaces, and hardware specs.
@@ -68,7 +70,7 @@ Featuring live Server-Sent Events (SSE), instant report ingestion via webhooks, 
         │ 2. Webhook report processor (/api/webhook/report)
         ▼
 ┌────────────────────────────────────────────────────────┐
-│                      CHOREO v2.7.5                     │
+│                      CHOREO v2.9.0                     │
 │                                                        │
 │  [ Express API + SSE Bus ] ─── (port 3000)             │
 │            ▲                                           │
@@ -229,10 +231,49 @@ Or click the **"Sync Facts"** button directly inside the Node Details modal in t
 
 ---
 
+## 🔐 Authentication & Security
+
+Choreo includes an out-of-the-box authentication barrier to prevent unauthorized visitors from viewing your infrastructure and node operations.
+
+### Configuration via Environment Variables:
+```bash
+# Enable or disable login requirement (default: true)
+CHOREO_AUTH_ENABLED=true
+
+# Administrator credentials
+CHOREO_ADMIN_USER=admin
+CHOREO_ADMIN_PASSWORD=admin
+
+# Optional: secret token for Puppet Master webhook reports (X-Choreo-Token header)
+CHOREO_WEBHOOK_TOKEN=
+```
+
+When running in Docker:
+```bash
+docker run -d \
+  --name choreo \
+  -p 3000:3000 \
+  -e CHOREO_ADMIN_USER="opsadmin" \
+  -e CHOREO_ADMIN_PASSWORD="StrongSecurePassword123!" \
+  --restart always \
+  ghcr.io/halif/choreo:latest
+```
+
+> **Security Best Practice (First Login):** When logging in with factory credentials (`admin / admin`), Choreo automatically detects the default password and presents a mandatory, non-dismissible password update modal. The administrator must set a new strong password (min 8 characters) before accessing the control plane. Passwords are saved in `data/choreo_auth.json`.
+
+> **Note:** Report submissions from Puppet Master (`/api/reports` and `/api/webhook/report`) are exempted from browser sessions to ensure continuous autonomous report ingestion.
+
+---
+
 ## 📡 API Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
+| `GET` | `/api/auth/status` | Public auth status and default password check |
+| `POST` | `/api/auth/login` | Authenticate user and obtain session Bearer token |
+| `POST` | `/api/auth/change-password` | Change administrator password (requires Bearer token) |
+| `POST` | `/api/auth/logout` | Invalidate current session token |
+| `GET` | `/api/auth/me` | Check active session and current authenticated user |
 | `GET` | `/api/metrics` | Cluster health metrics, run durations, and 24h timeline |
 | `GET` | `/api/nodes` | List all discovered Puppet nodes |
 | `GET` | `/api/nodes/:certname` | Node facts, details, and execution history |

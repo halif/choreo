@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.0] - 2026-12-05
+
+### 🚀 Added
+- **Built-in Dashboard Authentication & Access Protection:**
+    - Dedicated `/login` authentication screen with Choreo branding, password visibility toggle, and instantaneous EN/RU language switcher.
+    - Token-based session authentication with `Authorization: Bearer` headers on all API requests and SSE live event streams (`/api/events?token=...`).
+    - Global route protection on `/api/*` with seamless exemption for Puppet Master webhook reports (`/api/reports` and `/api/webhook/report`), keeping background catalog reporting fully functional.
+    - **Mandatory Default Password Change:** Automatic detection of factory credentials (`admin / admin`). On first login, a non-dismissible security modal (`ChangePasswordModal`) requires the administrator to set a strong custom password (minimum 8 characters, cannot be `admin`) before accessing the dashboard.
+    - Persistent credential configuration saved securely to `data/choreo_auth.json`.
+    - Header profile badge displaying active administrator username, role indicator, voluntary password change button (`KeyRound`), and one-click Logout button.
+    - Environment variable configuration via `CHOREO_AUTH_ENABLED`, `CHOREO_ADMIN_USER`, `CHOREO_ADMIN_PASSWORD`, and optional `CHOREO_WEBHOOK_TOKEN` (`X-Choreo-Token` header verification).
+    - New authentication API endpoints: `GET /api/auth/status`, `GET /api/auth/me`, `POST /api/auth/login`, `POST /api/auth/change-password`, and `POST /api/auth/logout`.
+- **Clean Production-Ready Inventory:**
+    - Removed built-in demo/mock nodes, sample reports, and demo-only node groups so dashboards start clean and display only real infrastructure nodes.
+
+### 🛠️ Fixed
+- **Session Expiry & Healthcheck Reliability:**
+    - Added global `401 Unauthorized` session handling (`choreo-unauthorized` event) to automatically return users to the login screen when a session expires or the server restarts.
+    - Updated `Dockerfile` `HEALTHCHECK` endpoint from protected `/api/metrics` to public `/api/auth/status`.
+    - Updated empty-state rendering across Overview (`0` counts & neutral donut state) and Performance Analytics (`0.00s` metrics) when no nodes are enrolled yet.
+- **Localization:**
+    - Added English and Russian dictionary mappings for login, password validation rules, forced password change prompts, and empty states.
+
+---
+
 ## [2.8.5] - 2026-10-28
 
 ### 🚀 Added
