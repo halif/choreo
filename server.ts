@@ -1,4 +1,5 @@
 import { exec } from "child_process";
+import crypto from "crypto";
 import express, { Request, Response } from "express";
 import fs from "fs";
 import os from "os";
@@ -202,159 +203,10 @@ function sanitizeLogTime(rawTime: any, fallbackIso: string): string {
   return fallbackIso;
 }
 
-// Инвентарь узлов
-const nowMs = Date.now();
-const formatIso = (offsetMinutes: number) => new Date(nowMs - offsetMinutes * 60 * 1000).toISOString();
+// Инвентарь узлов (по умолчанию пустой — реальные узлы добавляются автоматически при поступлении отчётов или вручную)
+let nodes: any[] = [];
 
-let nodes: any[] = [
-  {
-    certname: "kubenode1.infra.internal",
-    environment: "production",
-    ip: "192.168.1.10",
-    os: "Ubuntu 20.04.6 LTS",
-    arch: "x86_64",
-    puppetVersion: "7.34.0",
-    status: "unchanged",
-    lastRun: formatIso(4),
-    lastRunTime: formatIso(4),
-    runDuration: 2.35,
-    latestReportId: "rep-1791581484862",
-    groups: ["Default Node Group", "Production Web Tier"],
-    classes: ["profile::base", "profile::kubernetes::worker", "profile::containerd"],
-    facts: generateFactsForNode("kubenode1.infra.internal", {
-      ipaddress: "192.168.1.10",
-      operatingsystem: "Ubuntu",
-      operatingsystemrelease: "20.04.6 LTS",
-      memorysize: "7.77 GiB",
-      uptime: "14 days 6 hours"
-    })
-  },
-  {
-    certname: "puppetmaster01.infra.internal",
-    environment: "production",
-    ip: "192.168.1.9",
-    os: "Ubuntu 22.04.4 LTS",
-    arch: "x86_64",
-    puppetVersion: "7.34.0",
-    status: "unchanged",
-    lastRun: formatIso(12),
-    lastRunTime: formatIso(12),
-    runDuration: 4.12,
-    latestReportId: "rep-pm-01",
-    groups: ["Default Node Group", "Infrastructure Core"],
-    classes: ["puppet::server", "profile::base", "profile::puppetserver", "profile::monitoring::prometheus"],
-    facts: generateFactsForNode("puppetmaster01.infra.internal", {
-      ipaddress: "192.168.1.9",
-      operatingsystem: "Ubuntu",
-      operatingsystemrelease: "22.04.4 LTS",
-      processorcount: 4,
-      memorysize: "15.62 GiB"
-    })
-  },
-  {
-    certname: "web-frontend-prod-01.company.net",
-    environment: "production",
-    ip: "10.20.1.41",
-    os: "Ubuntu 22.04.4 LTS",
-    arch: "x86_64",
-    puppetVersion: "7.34.0",
-    status: "changed",
-    lastRun: formatIso(18),
-    lastRunTime: formatIso(18),
-    runDuration: 3.29,
-    latestReportId: "rep-web-01",
-    groups: ["Production Web Tier"],
-    classes: ["profile::base", "profile::nginx", "profile::ssl_certs"],
-    facts: generateFactsForNode("web-frontend-prod-01.company.net", {
-      ipaddress: "10.20.1.41",
-      operatingsystem: "Ubuntu",
-      operatingsystemrelease: "22.04.4 LTS"
-    })
-  },
-  {
-    certname: "db-postgres-master.company.net",
-    environment: "production",
-    ip: "10.20.2.15",
-    os: "RedHat 9.3",
-    arch: "x86_64",
-    puppetVersion: "7.34.0",
-    status: "failed",
-    lastRun: formatIso(25),
-    lastRunTime: formatIso(25),
-    runDuration: 5.64,
-    latestReportId: "rep-db-01",
-    groups: ["Database Cluster"],
-    classes: ["profile::base", "profile::postgresql::server", "profile::backup"],
-    facts: generateFactsForNode("db-postgres-master.company.net", {
-      ipaddress: "10.20.2.15",
-      operatingsystem: "RedHat",
-      operatingsystemrelease: "9.3"
-    })
-  }
-];
-
-let reports: any[] = [
-  {
-    id: "rep-1791581484862",
-    certname: "kubenode1.infra.internal",
-    status: "unchanged",
-    environment: "production",
-    time: formatIso(4),
-    timestamp: formatIso(4),
-    run_duration: 2.35,
-    runDuration: 2.35,
-    configuration_version: "v734001",
-    metrics: {
-      resources: { total: 42, unchanged: 42, changed: 0, failed: 0 },
-      time: { total: 2.35 }
-    },
-    resource_events: [],
-    summary: "Catalog applied in 2.35 seconds: 42 resources in sync",
-    logs: [
-      { level: "info", source: "Puppet", message: "Catalog applied in 2.35 seconds", time: formatIso(4) }
-    ]
-  },
-  {
-    id: "rep-web-01",
-    certname: "web-frontend-prod-01.company.net",
-    status: "changed",
-    environment: "production",
-    time: formatIso(18),
-    timestamp: formatIso(18),
-    run_duration: 3.29,
-    runDuration: 3.29,
-    configuration_version: "v734002",
-    metrics: {
-      resources: { total: 38, unchanged: 37, changed: 1, failed: 0 },
-      time: { total: 3.29 }
-    },
-    resource_events: [],
-    summary: "Catalog applied in 3.29 seconds: 1 change applied",
-    logs: [
-      { level: "notice", source: "Puppet", message: "/Stage[main]/Profile::Nginx/File[/etc/nginx/nginx.conf]: content changed", time: formatIso(18) }
-    ]
-  },
-  {
-    id: "rep-db-01",
-    certname: "db-postgres-master.company.net",
-    status: "failed",
-    environment: "production",
-    time: formatIso(25),
-    timestamp: formatIso(25),
-    run_duration: 5.64,
-    runDuration: 5.64,
-    configuration_version: "v734003",
-    metrics: {
-      resources: { total: 55, unchanged: 54, changed: 0, failed: 1 },
-      time: { total: 5.64 }
-    },
-    resource_events: [],
-    summary: "Catalog applied in 5.64 seconds with 1 failure",
-    logs: [
-      { level: "err", source: "Puppet", message: "/Stage[main]/Profile::Postgresql::Server/Service[postgresql]: Failed to restart: service returned code 1", time: formatIso(25) }
-    ]
-  }
-];
+let reports: any[] = [];
 
 let liveEvents: any[] = [];
 let groups: any[] = [
@@ -364,25 +216,10 @@ let groups: any[] = [
     description: "Базовая группа конфигурации",
     environment: "production",
     classes: ["profile::base"],
-    nodeCount: 2
-  },
-  {
-    id: "grp-web",
-    name: "Production Web Tier",
-    description: "Веб-серверы и прокси",
-    environment: "production",
-    classes: ["profile::nginx", "profile::firewall"],
-    nodeCount: 2
-  },
-  {
-    id: "grp-db",
-    name: "Database Cluster",
-    description: "Кластер баз данных",
-    environment: "production",
-    classes: ["profile::postgresql::server"],
-    nodeCount: 1
+    nodeCount: 0
   }
 ];
+
 
 // Server-Sent Events clients
 let sseClients: any[] = [];
@@ -402,6 +239,213 @@ function broadcastEvent(event: any) {
     } catch (e) {}
   });
 }
+
+// ---------------------------------------------------------------------------
+// Authentication & Security (Self-Hosted Admin Auth)
+// ---------------------------------------------------------------------------
+const AUTH_ENABLED = process.env.CHOREO_AUTH_ENABLED !== "false";
+const ADMIN_USER = process.env.CHOREO_ADMIN_USER || "admin";
+let ADMIN_PASS = process.env.CHOREO_ADMIN_PASSWORD || "admin";
+const WEBHOOK_TOKEN = process.env.CHOREO_WEBHOOK_TOKEN || "";
+
+const AUTH_CONFIG_FILE = path.join(process.cwd(), "data", "choreo_auth.json");
+let isDefaultPassword = (ADMIN_PASS === "admin");
+
+// Загрузка сохранённого пароля из choreo_auth.json, если файл существует
+try {
+  if (fs.existsSync(AUTH_CONFIG_FILE)) {
+    const raw = fs.readFileSync(AUTH_CONFIG_FILE, "utf-8");
+    const parsed = JSON.parse(raw);
+    if (parsed.adminPass) {
+      ADMIN_PASS = parsed.adminPass;
+      isDefaultPassword = parsed.isDefaultPassword !== undefined ? parsed.isDefaultPassword : (ADMIN_PASS === "admin");
+    }
+  }
+} catch (e) {
+  console.warn("Could not load auth config:", e);
+}
+
+function persistAuthConfig() {
+  try {
+    const dataDir = path.dirname(AUTH_CONFIG_FILE);
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
+    }
+    fs.writeFileSync(
+      AUTH_CONFIG_FILE,
+      JSON.stringify(
+        {
+          username: ADMIN_USER,
+          adminPass: ADMIN_PASS,
+          isDefaultPassword,
+          updatedAt: new Date().toISOString()
+        },
+        null,
+        2
+      )
+    );
+  } catch (err) {
+    console.error("Failed to save auth config:", err);
+  }
+}
+
+interface SessionData {
+  username: string;
+  role: string;
+  createdAt: number;
+}
+
+const activeSessions = new Map<string, SessionData>();
+
+function extractToken(req: Request): string | null {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    return authHeader.substring(7).trim();
+  }
+  if (typeof req.query.token === "string" && req.query.token) {
+    return req.query.token;
+  }
+  return null;
+}
+
+// Auth status endpoint (checks if auth is enabled)
+app.get("/api/auth/status", (_req: Request, res: Response) => {
+  res.json({ authEnabled: AUTH_ENABLED, mustChangePassword: isDefaultPassword });
+});
+
+// Current user profile verification
+app.get("/api/auth/me", (req: Request, res: Response) => {
+  if (!AUTH_ENABLED) {
+    return res.json({
+      authEnabled: false,
+      authenticated: true,
+      user: { username: "anonymous", role: "admin", mustChangePassword: false }
+    });
+  }
+
+  const token = extractToken(req);
+  if (!token || !activeSessions.has(token)) {
+    return res.status(401).json({ authEnabled: true, authenticated: false });
+  }
+
+  const session = activeSessions.get(token)!;
+  res.json({
+    authEnabled: true,
+    authenticated: true,
+    user: {
+      username: session.username,
+      role: session.role,
+      mustChangePassword: isDefaultPassword
+    }
+  });
+});
+
+// User login endpoint
+app.post("/api/auth/login", (req: Request, res: Response) => {
+  const { username, password } = req.body || {};
+
+  if (!username || !password) {
+    return res.status(400).json({ error: "Username and password are required" });
+  }
+
+  // Constant-time check or standard comparison for admin credentials
+  const validUser = username.trim() === ADMIN_USER;
+  const validPass = password === ADMIN_PASS;
+
+  if (!validUser || !validPass) {
+    return res.status(401).json({ error: "Invalid username or password" });
+  }
+
+  const token = `chr-${crypto.randomBytes(24).toString("hex")}`;
+  activeSessions.set(token, {
+    username: ADMIN_USER,
+    role: "admin",
+    createdAt: Date.now()
+  });
+
+  res.json({
+    success: true,
+    token,
+    user: {
+      username: ADMIN_USER,
+      role: "admin",
+      mustChangePassword: isDefaultPassword
+    }
+  });
+});
+
+// Change admin password endpoint
+app.post("/api/auth/change-password", (req: Request, res: Response) => {
+  const token = extractToken(req);
+  if (!token || !activeSessions.has(token)) {
+    return res.status(401).json({ error: "Unauthorized access" });
+  }
+
+  const { currentPassword, newPassword } = req.body || {};
+
+  if (!currentPassword || !newPassword) {
+    return res.status(400).json({ error: "Both current and new password are required" });
+  }
+
+  if (currentPassword !== ADMIN_PASS) {
+    return res.status(400).json({ error: "Current password is incorrect" });
+  }
+
+  if (typeof newPassword !== "string" || newPassword.trim().length < 8) {
+    return res.status(400).json({ error: "Password must be at least 8 characters long" });
+  }
+
+  if (newPassword.trim() === "admin") {
+    return res.status(400).json({ error: "New password cannot be 'admin'" });
+  }
+
+  if (newPassword === currentPassword) {
+    return res.status(400).json({ error: "New password must differ from current password" });
+  }
+
+  ADMIN_PASS = newPassword;
+  isDefaultPassword = false;
+  persistAuthConfig();
+
+  res.json({
+    success: true,
+    message: "Password changed successfully",
+    mustChangePassword: false
+  });
+});
+
+// User logout endpoint
+app.post("/api/auth/logout", (req: Request, res: Response) => {
+  const token = extractToken(req);
+  if (token) {
+    activeSessions.delete(token);
+  }
+  res.json({ success: true, message: "Logged out successfully" });
+});
+
+// Global API protection middleware
+app.use("/api", (req: Request, res: Response, next) => {
+  if (!AUTH_ENABLED) return next();
+  if (req.path.startsWith("/auth/")) return next();
+
+  // Allow report webhook ingestion from Puppet Master (with optional secret token)
+  if (req.path === "/reports" || req.path === "/webhook/report") {
+    if (WEBHOOK_TOKEN) {
+      const headerToken = req.headers["x-choreo-token"] || extractToken(req);
+      if (headerToken !== WEBHOOK_TOKEN) {
+        return res.status(401).json({ error: "Invalid webhook secret token" });
+      }
+    }
+    return next();
+  }
+
+  const token = extractToken(req);
+  if (!token || !activeSessions.has(token)) {
+    return res.status(401).json({ error: "Unauthorized access", authRequired: true });
+  }
+
+  next();
+});
 
 // Live events SSE endpoint
 app.get(["/api/events", "/api/live-events"], (_req: Request, res: Response) => {
@@ -431,7 +475,7 @@ app.get("/api/metrics", (_req: Request, res: Response) => {
   const pending = nodes.filter(n => n.status === "pending").length;
 
   const totalDurations = reports.reduce((acc, r) => acc + (r.run_duration || r.runDuration || 0), 0);
-  const avgRunDuration = reports.length > 0 ? Number((totalDurations / reports.length).toFixed(1)) : 2.5;
+  const avgRunDuration = reports.length > 0 ? Number((totalDurations / reports.length).toFixed(1)) : 0;
 
   const now = Date.now();
   const historyTimeline = Array.from({ length: 8 }).map((_, idx) => {
@@ -455,7 +499,7 @@ app.get("/api/metrics", (_req: Request, res: Response) => {
     failedNodes: failed,
     unresponsiveNodes: unresponsive,
     pendingNodes: pending,
-    totalReportsToday: Math.max(reports.length, 1),
+    totalReportsToday: reports.length,
     avgRunDuration,
     puppetMasterHost,
     historyTimeline,
