@@ -19,9 +19,18 @@ import { NodeDetailModal } from './components/NodeDetailModal';
 import { ReportDetailModal } from './components/ReportDetailModal';
 import { AddNodeModal } from './components/AddNodeModal';
 import { WebhookIntegrationModal } from './components/WebhookIntegrationModal';
+import { LoginView } from './components/LoginView';
+import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { Check, AlertCircle, Info } from 'lucide-react';
+import { useTranslation } from './context/LanguageContext';
 
 export default function App() {
+  const { language, t } = useTranslation();
+  const [authChecking, setAuthChecking] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [currentUser, setCurrentUser] = useState<{ username: string; role: string; mustChangePassword?: boolean } | null>(null);
+  const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
+
   const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [currentEnvironment, setCurrentEnvironment] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
@@ -49,7 +58,61 @@ export default function App() {
     }, 4000);
   };
 
+  // Check authentication status on startup
+  useEffect(() => {
+    let isMounted = true;
+    api.getAuthStatus()
+      .then((status) => {
+        if (!isMounted) return;
+        if (!status.authEnabled) {
+          setIsAuthenticated(true);
+          setCurrentUser({ username: 'admin', role: 'admin' });
+        } else if (status.authenticated && status.user) {
+          setIsAuthenticated(true);
+          setCurrentUser(status.user);
+        } else {
+          setIsAuthenticated(false);
+          setCurrentUser(null);
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setIsAuthenticated(false);
+          setCurrentUser(null);
+        }
+      })
+      .finally(() => {
+        if (isMounted) setAuthChecking(false);
+      });
+
+    const onUnauthorized = () => {
+      setIsAuthenticated(false);
+      setCurrentUser(null);
+      setMetrics(null);
+    };
+    window.addEventListener('choreo-unauthorized', onUnauthorized);
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener('choreo-unauthorized', onUnauthorized);
+    };
+  }, []);
+
+  const handleLogout = async () => {
+    try {
+      await api.logout();
+    } finally {
+      setIsAuthenticated(false);
+      setCurrentUser(null);
+      showToast(
+        language === 'ru' ? 'Вы вышли из системы Choreo' : 'Successfully logged out of Choreo',
+        'info'
+      );
+    }
+  };
+
   const loadData = useCallback(async () => {
+    if (!isAuthenticated) return;
     try {
       const [m, n, r, g] = await Promise.all([
         api.getMetrics(),
@@ -61,18 +124,26 @@ export default function App() {
       setNodes(n);
       setReports(r);
       setGroups(g);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error loading Puppet data:', err);
+      if (err?.message?.includes('401') || err?.message?.includes('Unauthorized')) {
+        setIsAuthenticated(false);
+        setCurrentUser(null);
+      }
     }
-  }, [currentEnvironment, selectedGroup]);
+  }, [currentEnvironment, selectedGroup, isAuthenticated]);
 
-  // Initial load and environment change
+  // Initial load when authenticated or when filters change
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (isAuthenticated) {
+      loadData();
+    }
+  }, [isAuthenticated, loadData]);
 
   // SSE Live Event Bus subscription
   useEffect(() => {
+    if (!isAuthenticated) return;
+
     const unsubscribe = api.subscribeToEvents((event) => {
       setIsLiveConnected(true);
 
@@ -102,11 +173,16 @@ export default function App() {
     return () => {
       unsubscribe();
     };
-  }, [loadData]);
+  }, [isAuthenticated, loadData]);
 
   // Trigger Run on single node
   const handleTriggerRun = async (certname: string, forcedOutcome?: string) => {
-    showToast(`Запуск puppet agent -t на ${certname}...`, 'info');
+    showToast(
+      language === 'ru'
+        ? `Запуск puppet agent -t на ${certname}...`
+        : `Triggering puppet agent -t on ${certname}...`,
+      'info'
+    );
     setNodes((prev) =>
       prev.map((n) => (n.certname === certname ? { ...n, isAgentRunning: true } : n))
     );
@@ -119,7 +195,12 @@ export default function App() {
         setNodes((prev) =>
           prev.map((n) => (n.certname === certname ? { ...n, isAgentRunning: false } : n))
         );
-        showToast(`Прогон puppet agent на ${certname} завершен`, 'success');
+        showToast(
+          language === 'ru'
+            ? `Прогон puppet agent на ${certname} завершен`
+            : `Puppet agent execution completed on ${certname}`,
+          'success'
+        );
         loadData();
       }, 3000);
     }
@@ -128,23 +209,38 @@ export default function App() {
   // Trigger Run on all nodes
   const handleTriggerFleetRun = async () => {
     setIsFleetRunning(true);
-    showToast('Инициализирован запуск Puppet агентов на всем флоте узлов', 'info');
+    showToast(
+      language === 'ru'
+        ? 'Инициализирован запуск Puppet агентов на всем флоте узлов'
+        : 'Triggering fleet-wide Puppet agent runs across all nodes',
+      'info'
+    );
     try {
       await api.triggerFleetRun();
       setTimeout(() => {
         setIsFleetRunning(false);
-        showToast('Прогон Puppet агентов на всех узлах успешно завершен', 'success');
+        showToast(
+          language === 'ru'
+            ? 'Прогон Puppet агентов на всех узлах успешно завершен'
+            : 'Fleet-wide Puppet agent execution completed',
+          'success'
+        );
         loadData();
       }, 3500);
     } catch (err: any) {
       setIsFleetRunning(false);
-      showToast(err.message || 'Ошибка запуска флота', 'warning');
+      showToast(err.message || 'Error triggering fleet run', 'warning');
     }
   };
 
   // Trigger run on multiple selected nodes
   const handleBatchRun = (certnames: string[]) => {
-    showToast(`Запуск Puppet на ${certnames.length} выбранных узлах...`, 'info');
+    showToast(
+      language === 'ru'
+        ? `Запуск Puppet на ${certnames.length} выбранных узлах...`
+        : `Triggering agent on ${certnames.length} selected nodes...`,
+      'info'
+    );
     certnames.forEach((c, idx) => {
       setTimeout(() => {
         handleTriggerRun(c);
@@ -156,13 +252,18 @@ export default function App() {
   const handleDeleteNode = async (certname: string) => {
     try {
       await api.deleteNode(certname);
-      showToast(`Узел ${certname} успешно удален из системы`, 'info');
+      showToast(
+        language === 'ru'
+          ? `Узел ${certname} успешно удален из системы`
+          : `Node ${certname} deleted successfully`,
+        'info'
+      );
       if (selectedNodeCertname === certname) {
         setSelectedNodeCertname(null);
       }
       loadData();
     } catch (err: any) {
-      showToast(err.message || 'Ошибка удаления узла', 'warning');
+      showToast(err.message || 'Error deleting node', 'warning');
     }
   };
 
@@ -173,10 +274,15 @@ export default function App() {
         prev.map((n) => (n.certname === certname ? { ...n, ...data } : n))
       );
       await api.updateNode(certname, data);
-      showToast(`Конфигурация узла ${certname} сохранена`, 'success');
+      showToast(
+        language === 'ru'
+          ? `Конфигурация узла ${certname} сохранена`
+          : `Node ${certname} configuration updated`,
+        'success'
+      );
       loadData();
     } catch (err: any) {
-      showToast(err.message || 'Ошибка обновления узла', 'warning');
+      showToast(err.message || 'Error updating node', 'warning');
       loadData();
     }
   };
@@ -185,11 +291,16 @@ export default function App() {
   const handleAddNode = async (data: Partial<PuppetNode>) => {
     try {
       await api.createNode(data);
-      showToast(`Узел ${data.certname} успешно зарегистрирован`, 'success');
+      showToast(
+        language === 'ru'
+          ? `Узел ${data.certname} успешно зарегистрирован`
+          : `Node ${data.certname} enrolled successfully`,
+        'success'
+      );
       loadData();
       setActiveTab('nodes');
     } catch (err: any) {
-      showToast(err.message || 'Ошибка регистрации узла', 'warning');
+      showToast(err.message || 'Error creating node', 'warning');
     }
   };
 
@@ -197,16 +308,51 @@ export default function App() {
   const handleCreateGroup = async (groupData: Partial<NodeGroup>) => {
     try {
       await api.createGroup(groupData);
-      showToast(`Группа узлов ${groupData.name} создана`, 'success');
+      showToast(
+        language === 'ru'
+          ? `Группа узлов ${groupData.name} создана`
+          : `Node group ${groupData.name} created`,
+        'success'
+      );
       loadData();
     } catch (err: any) {
-      showToast(err.message || 'Ошибка создания группы', 'warning');
+      showToast(err.message || 'Error creating node group', 'warning');
     }
   };
 
   const activeNode = nodes.find((n) => n.certname === selectedNodeCertname) || null;
   const activeReport = reports.find((r) => r.id === selectedReportId) || null;
   const failedNodesCount = nodes.filter((n) => n.status === 'failed').length;
+
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4 selection:bg-amber-500 selection:text-slate-950">
+        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-2xl shadow-amber-500/30 text-slate-950 font-black text-2xl animate-pulse mb-5">
+          C
+        </div>
+        <div className="flex items-center gap-2.5 text-slate-400 text-xs sm:text-sm font-mono">
+          <div className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+          <span>{language === 'ru' ? 'Инициализация Choreo Dashboard...' : 'Choreo Dashboard initializing...'}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <LoginView
+        onLogin={api.login}
+        onLoginSuccess={(user) => {
+          setIsAuthenticated(true);
+          setCurrentUser(user);
+          if (user.mustChangePassword) {
+            setShowChangePasswordModal(true);
+          }
+          loadData();
+        }}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-amber-500 selection:text-slate-950">
@@ -220,6 +366,9 @@ export default function App() {
         onOpenIntegration={() => setShowIntegrationModal(true)}
         isLiveConnected={isLiveConnected}
         masterHost={metrics?.masterHost}
+        currentUser={currentUser}
+        onLogout={handleLogout}
+        onOpenChangePassword={() => setShowChangePasswordModal(true)}
       />
 
       {/* Tabs Navigation */}
@@ -346,6 +495,22 @@ export default function App() {
           onReportSimulated={() => loadData()}
         />
       )}
+
+      {/* Change Password Modal (Mandatory on first login if default password, or voluntary from Header) */}
+      <ChangePasswordModal
+        isOpen={showChangePasswordModal || Boolean(currentUser?.mustChangePassword)}
+        isForced={Boolean(currentUser?.mustChangePassword)}
+        onClose={() => {
+          if (!currentUser?.mustChangePassword) {
+            setShowChangePasswordModal(false);
+          }
+        }}
+        onSuccess={() => {
+          setCurrentUser((prev) => (prev ? { ...prev, mustChangePassword: false } : null));
+          setShowChangePasswordModal(false);
+          showToast(t.passwordChangedSuccess, 'success');
+        }}
+      />
 
       {/* Global Toast Notification */}
       {toastMessage && (
