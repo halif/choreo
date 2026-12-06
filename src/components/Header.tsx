@@ -1,5 +1,5 @@
 import React from 'react';
-import { Server, Play, Plus, Radio, Layers, Terminal, Sparkles, Globe } from 'lucide-react';
+import { Server, Play, Plus, Radio, Layers, Terminal, Sparkles, Globe, LogOut, User, KeyRound } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
 
 interface HeaderProps {
@@ -12,6 +12,9 @@ interface HeaderProps {
   isLiveConnected: boolean;
   puppetMasterHost?: string;
   masterHost?: string;
+  currentUser?: { username: string; role: string; mustChangePassword?: boolean } | null;
+  onLogout?: () => void;
+  onOpenChangePassword?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -23,10 +26,14 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenIntegration,
   isLiveConnected,
   puppetMasterHost,
-  masterHost
+  masterHost,
+  currentUser,
+  onLogout,
+  onOpenChangePassword
 }) => {
   const { language, setLanguage, t } = useTranslation();
-  const masterHostDisplay = masterHost ? `${masterHost}:8140` : (puppetMasterHost || 'kubenode1:8140');
+  const fallbackHost = typeof window !== 'undefined' ? `${window.location.hostname}:8140` : 'puppet:8140';
+  const masterHostDisplay = masterHost ? `${masterHost}:8140` : (puppetMasterHost || fallbackHost);
 
   return (
     <header className="border-b border-slate-800 bg-slate-900/90 backdrop-blur-md sticky top-0 z-30 px-4 sm:px-6 py-3">
@@ -43,7 +50,7 @@ export const Header: React.FC<HeaderProps> = ({
                   Choreo
                 </span>
                 <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-amber-400/10 text-amber-400 border border-amber-400/20 tracking-wider">
-                  v2.8.5
+                  v2.9.0
                 </span>
               </div>
               <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -151,6 +158,46 @@ export const Header: React.FC<HeaderProps> = ({
             <Plus className="w-3.5 h-3.5" />
             <span>{t.enrollNode}</span>
           </button>
+
+          {/* User Profile, Password Change & Logout */}
+          {currentUser && (
+            <div className="flex items-center gap-1.5 pl-1.5 border-l border-slate-800">
+              <div
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-slate-300"
+                title={`${t.loggedInAs} ${currentUser.username} (${currentUser.role})`}
+              >
+                <User className="w-3.5 h-3.5 text-amber-400" />
+                <span className="font-semibold">{currentUser.username}</span>
+                {currentUser.mustChangePassword && (
+                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse ml-0.5" title={t.forceChangePasswordTitle} />
+                )}
+              </div>
+
+              {onOpenChangePassword && (
+                <button
+                  type="button"
+                  id="btn-change-password"
+                  onClick={onOpenChangePassword}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-amber-400 hover:bg-slate-800 transition cursor-pointer"
+                  title={t.changePassword}
+                >
+                  <KeyRound className="w-4 h-4" />
+                </button>
+              )}
+
+              {onLogout && (
+                <button
+                  type="button"
+                  id="btn-logout"
+                  onClick={onLogout}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition cursor-pointer"
+                  title={t.logout}
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </header>
