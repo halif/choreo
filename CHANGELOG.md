@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - New authentication API endpoints: `GET /api/auth/status`, `GET /api/auth/me`, `POST /api/auth/login`, `POST /api/auth/change-password`, and `POST /api/auth/logout`.
 - **Clean Production-Ready Inventory:**
     - Removed built-in demo/mock nodes, sample reports, and demo-only node groups so dashboards start clean and display only real infrastructure nodes.
+- **Separate EN / RU Systemd Installers (`install-service.sh` & `install-service.ru.sh`):**
+    - Split automated systemd installer into dedicated English (`install-service.sh`) and Russian (`install-service.ru.sh`) scripts with localized inline comments, step outputs, first-login credential hints, and automatic `.env` loading via `EnvironmentFile`.
 
 ### 🛠️ Fixed
 - **Session Expiry & Healthcheck Reliability:**
