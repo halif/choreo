@@ -36,7 +36,7 @@ cat << "EOF"
 \____//_/ /_/ \____//_/    \___/ \____/
 EOF
 echo -e "${RESET}"
-echo -e " ${BOLD}${WHITE}🎭 Choreo v2.5.0 — Puppet Fleet Management Dashboard${RESET}"
+echo -e " ${BOLD}${WHITE}🎭 Choreo v2.9.0 — Puppet Fleet Management Dashboard${RESET}"
 echo -e " ${GRAY}------------------------------------------------------------${RESET}"
 echo -e " ${DIM}Automated Systemd Service Installer & Environment Setup${RESET}\n"
 

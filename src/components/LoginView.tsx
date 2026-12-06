@@ -80,7 +80,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, onLogin })
           <div className="flex items-center gap-2 mb-1">
             <h1 className="text-2xl font-black tracking-tight text-white">Choreo</h1>
             <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-400/10 text-amber-400 border border-amber-400/30 tracking-wider">
-              v2.8.5
+              v2.9.0
             </span>
           </div>
           <p className="text-xs text-slate-400 max-w-xs mt-1">
@@ -172,7 +172,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, onLogin })
 
       {/* Footer attribution */}
       <div className="mt-8 text-center text-xs text-slate-400 font-mono">
-        Puppet Master Fleet Controller • Choreo v2.8.5
+        Puppet Master Fleet Controller • Choreo v2.9.0
       </div>
     </div>
   );
