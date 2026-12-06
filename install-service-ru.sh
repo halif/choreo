@@ -2,7 +2,11 @@
 set -e
 
 # ==============================================================================
-# ЦВЕТОВАЯ ПАЛИТРА ANSI (Choreo Theme)
+# Choreo v2.9.0 — Автоматический установщик системной службы (Русская версия)
+# ==============================================================================
+
+# ==============================================================================
+# ЦВЕТОВАЯ ПАЛИТРА ANSI (Тема Choreo)
 # ==============================================================================
 BOLD='\033[1m'
 DIM='\033[2m'
@@ -36,9 +40,9 @@ cat << "EOF"
 \____//_/ /_/ \____//_/    \___/ \____/
 EOF
 echo -e "${RESET}"
-echo -e " ${BOLD}${WHITE}🎭 Choreo v2.9.0 — Puppet Fleet Management Dashboard${RESET}"
+echo -e " ${BOLD}${WHITE}🎭 Choreo v2.9.0 — Панель управления инфраструктурой Puppet${RESET}"
 echo -e " ${GRAY}------------------------------------------------------------${RESET}"
-echo -e " ${DIM}Automated Systemd Service Installer & Environment Setup${RESET}\n"
+echo -e " ${DIM}Автоматический установщик службы Systemd и настройка окружения${RESET}\n"
 
 # ------------------------------------------------------------------------------
 # 1. ПРОВЕРКА И УСТАНОВКА NODE.JS
@@ -52,6 +56,7 @@ if [ -z "$CURRENT_NODE_VER" ] || [ "$CURRENT_NODE_VER" -lt "$MIN_NODE_VER" ]; th
     log_warn "Node.js не установлен или версия устарела (текущая: v${CURRENT_NODE_VER:-нет}, требуется: v${MIN_NODE_VER}+)."
     log_info "Подключение официального репозитория NodeSource (Node.js 20 LTS)..."
 
+    # Определяем пакетный менеджер ОС (Debian/Ubuntu или RHEL/CentOS/AlmaLinux)
     if [ -f /etc/debian_version ]; then
         curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash - >/dev/null 2>&1
         sudo apt-get install -y nodejs build-essential >/dev/null 2>&1
@@ -80,7 +85,7 @@ npm install --silent
 log_success "Все зависимости успешно установлены."
 
 # ------------------------------------------------------------------------------
-# 3. СБОРКА ПРОЕКТА
+# 3. СБОРКА КЛИЕНТСКОГО И СЕРВЕРНОГО БАНДЛОВ
 # ------------------------------------------------------------------------------
 log_step "Шаг 3: Сборка клиентского и серверного бандлов (npm run build)"
 log_info "Компиляция Vite SPA и генерация dist/..."
@@ -98,15 +103,17 @@ CHOREO_DIR="$(pwd)"
 CURRENT_USER="${SUDO_USER:-$USER}"
 NODE_BIN="$(which node)"
 
-# Создание симлинка в /usr/bin при необходимости (например, если node из NVM)
+# Создание симлинка в /usr/bin при необходимости (например, если Node.js установлен через NVM)
 if [ "$NODE_BIN" != "/usr/bin/node" ] && [ ! -f /usr/bin/node ]; then
     log_info "Создание системного симлинка /usr/bin/node -> ${NODE_BIN}"
     sudo ln -sf "$NODE_BIN" /usr/bin/node || true
 fi
 
-log_info "Генерация unit-файла: ${WHITE}/etc/systemd/system/choreo.service${RESET}"
+UNIT_FILE="/etc/systemd/system/choreo.service"
+log_info "Генерация unit-файла: ${WHITE}${UNIT_FILE}${RESET}"
 
-sudo bash -c "cat <<EOF > /etc/systemd/system/choreo.service
+# Генерация unit-файла systemd (подхватывает опциональный файл .env с параметрами авторизации и вебхуков)
+sudo bash -c "cat <<EOF > ${UNIT_FILE}
 [Unit]
 Description=Choreo Puppet Management Dashboard
 After=network.target
@@ -116,6 +123,7 @@ Type=simple
 User=$CURRENT_USER
 WorkingDirectory=$CHOREO_DIR
 Environment=NODE_ENV=production
+EnvironmentFile=-$CHOREO_DIR/.env
 ExecStart=$NODE_BIN dist/server.cjs
 Restart=always
 RestartSec=5
@@ -125,7 +133,7 @@ WantedBy=multi-user.target
 EOF"
 
 # ------------------------------------------------------------------------------
-# 5. ПЕРЕЗАГРУЗКА И СТАРТ СЛУЖБЫ
+# 5. ПЕРЕЗАГРУЗКА И ЗАПУСК СЛУЖБЫ
 # ------------------------------------------------------------------------------
 log_step "Шаг 5: Регистрация и запуск службы Choreo"
 
@@ -135,7 +143,7 @@ sudo systemctl restart choreo
 
 sleep 2
 
-# Определение локального IP сервера
+# Определение основного локального IP-адреса сервера
 SERVER_IP=$(hostname -I 2>/dev/null | awk '{print $1}' || echo "127.0.0.1")
 
 echo -e "\n${GREEN}============================================================${RESET}"
@@ -145,6 +153,9 @@ echo -e "${GREEN}============================================================${R
 echo -e "  ${WHITE}Веб-интерфейс доступен по адресам:${RESET}"
 echo -e "  ${BOLD}${SKY}▶  http://${SERVER_IP}:3000${RESET}"
 echo -e "  ${BOLD}${SKY}▶  http://localhost:3000${RESET}\n"
+
+echo -e "  ${WHITE}Учётные данные для первого входа (при включённой авторизации):${RESET}"
+echo -e "  ${AMBER}Логин: admin  |  Пароль по умолчанию: admin (система попросит сменить его при входе)${RESET}\n"
 
 echo -e "  ${WHITE}Полезные команды для управления службой:${RESET}"
 echo -e "  ${DIM}• Проверить статус:${RESET}   ${AMBER}sudo systemctl status choreo${RESET}"

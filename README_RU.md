@@ -106,6 +106,8 @@ docker run -d \
 ```bash
 git clone https://github.com/halif/choreo.git
 cd choreo
+bash install-service.ru.sh       # Русскоязычный установщик
+# Для англоязычных администраторов:
 bash install-service.sh
 ```
 

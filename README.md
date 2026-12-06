@@ -106,7 +106,9 @@ If you are deploying Choreo as a system daemon on a clean Linux server (Ubuntu/D
 ```bash
 git clone https://github.com/halif/choreo.git
 cd choreo
-bash install-service.sh
+bash install-service.sh          # English installer
+# For Russian-speaking admins:
+bash install-service.ru.sh
 ```
 
 Manage the service:
