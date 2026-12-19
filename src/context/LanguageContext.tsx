@@ -10,6 +10,7 @@ export interface Translations {
   navPerformance: string;
   navHealth: string;
   navGroups: string;
+  navUsers: string;
 
   // Header
   fleetRun: string;
@@ -208,6 +209,26 @@ export interface Translations {
   passwordCannotBeAdmin: string;
   cancelBtn: string;
   mandatoryChangeBadge: string;
+
+  // Users & RBAC
+  usersTitle: string;
+  usersSubtitle: string;
+  addUserBtn: string;
+  editUserTitle: string;
+  createUserTitle: string;
+  displayName: string;
+  userRole: string;
+  roleAdmin: string;
+  roleAdminDesc: string;
+  roleOperator: string;
+  roleOperatorDesc: string;
+  roleViewer: string;
+  roleViewerDesc: string;
+  requirePasswordChange: string;
+  resetPasswordOptional: string;
+  deleteUserConfirm: string;
+  readOnlyNotice: string;
+  permissionDenied: string;
 }
 
 const translations: Record<Language, Translations> = {
@@ -219,6 +240,7 @@ const translations: Record<Language, Translations> = {
     navPerformance: 'Run Performance',
     navHealth: 'Server Health',
     navGroups: 'Groups & Classes',
+    navUsers: 'Users & Access',
 
     // Header
     fleetRun: 'Trigger Fleet Run',
@@ -391,7 +413,7 @@ const translations: Record<Language, Translations> = {
 
     // Authentication
     loginTitle: 'Sign in to Choreo',
-    loginSubtitle: 'Enter administrator credentials to access Puppet infrastructure control plane',
+    loginSubtitle: 'Enter your account credentials to access Puppet infrastructure control plane',
     username: 'Username',
     password: 'Password',
     signInBtn: 'Sign In',
@@ -400,12 +422,12 @@ const translations: Record<Language, Translations> = {
     logout: 'Log out',
     loggedInAs: 'Logged in as',
     securityNotice: 'Protected infrastructure dashboard',
-    defaultCredentialsHint: 'Default credentials: admin / admin (configured via server environment)',
+    defaultCredentialsHint: 'Default admin credentials: admin / admin (configured via server environment)',
 
     // Password Change
     changePassword: 'Change Password',
-    forceChangePasswordTitle: 'Change Default Password Required',
-    forceChangePasswordDesc: 'Security requirement: you are logged in using default factory credentials. Please set a new strong administrator password before accessing the Puppet control plane.',
+    forceChangePasswordTitle: 'Password Change Required',
+    forceChangePasswordDesc: 'Security requirement: you must set a new strong personal password before accessing the Puppet control plane.',
     currentPassword: 'Current Password',
     newPassword: 'New Password',
     confirmNewPassword: 'Confirm New Password',
@@ -416,7 +438,27 @@ const translations: Record<Language, Translations> = {
     passwordTooShort: 'New password must be at least 8 characters long',
     passwordCannotBeAdmin: 'New password cannot be "admin"',
     cancelBtn: 'Cancel',
-    mandatoryChangeBadge: 'SECURITY REQUIREMENT'
+    mandatoryChangeBadge: 'SECURITY REQUIREMENT',
+
+    // Users & RBAC
+    usersTitle: 'User Accounts & Access Control',
+    usersSubtitle: 'Manage Choreo operators and read-only users without sharing the administrator password',
+    addUserBtn: 'Add User',
+    editUserTitle: 'Edit User Account',
+    createUserTitle: 'Create New User',
+    displayName: 'Display Name',
+    userRole: 'Access Role',
+    roleAdmin: 'Administrator',
+    roleAdminDesc: 'Full access: manage user accounts, trigger puppet agent -t, and modify nodes or groups.',
+    roleOperator: 'Puppet Operator',
+    roleOperatorDesc: 'Privileged access: trigger puppet agent -t, sync facts, enroll/edit nodes and groups.',
+    roleViewer: 'User (Read-Only)',
+    roleViewerDesc: 'Monitoring only: view dashboards, nodes, facts, and reports. Cannot run puppet agent -t.',
+    requirePasswordChange: 'Require password change on first login',
+    resetPasswordOptional: 'New password (leave blank to keep current)',
+    deleteUserConfirm: 'Are you sure you want to delete user',
+    readOnlyNotice: 'Read-only access: triggering puppet agent -t and modifying server configuration is restricted to Operators and Administrators.',
+    permissionDenied: 'Insufficient permissions for this action'
   },
   ru: {
     // Navigation
@@ -426,6 +468,7 @@ const translations: Record<Language, Translations> = {
     navPerformance: 'Производительность',
     navHealth: 'Здоровье сервера',
     navGroups: 'Группы & Классы',
+    navUsers: 'Пользователи',
 
     // Header
     fleetRun: 'Запустить прогон флота',
@@ -598,7 +641,7 @@ const translations: Record<Language, Translations> = {
 
     // Authentication
     loginTitle: 'Вход в Choreo',
-    loginSubtitle: 'Введите учётные данные администратора для доступа к управлению серверами Puppet',
+    loginSubtitle: 'Введите учётные данные пользователя для доступа к панели управления Puppet',
     username: 'Имя пользователя',
     password: 'Пароль',
     signInBtn: 'Войти в систему',
@@ -607,12 +650,12 @@ const translations: Record<Language, Translations> = {
     logout: 'Выйти',
     loggedInAs: 'Вы вошли как',
     securityNotice: 'Защищённая панель управления инфраструктурой',
-    defaultCredentialsHint: 'Учётные данные по умолчанию: admin / admin (настраиваются через переменные окружения)',
+    defaultCredentialsHint: 'Учётные данные администратора по умолчанию: admin / admin (настраиваются через переменные окружения)',
 
     // Password Change
     changePassword: 'Сменить пароль',
-    forceChangePasswordTitle: 'Требуется смена пароля по умолчанию',
-    forceChangePasswordDesc: 'Требование безопасности: вы выполнили вход с заводским паролем «admin». В целях защиты Puppet-инфраструктуры установите новый надёжный пароль администратора.',
+    forceChangePasswordTitle: 'Требуется смена пароля',
+    forceChangePasswordDesc: 'Требование безопасности: установите новый надёжный личный пароль перед началом работы с панелью управления Puppet.',
     currentPassword: 'Текущий пароль',
     newPassword: 'Новый пароль',
     confirmNewPassword: 'Подтвердите новый пароль',
@@ -623,7 +666,27 @@ const translations: Record<Language, Translations> = {
     passwordTooShort: 'Новый пароль должен содержать минимум 8 символов',
     passwordCannotBeAdmin: 'Новый пароль не может быть «admin»',
     cancelBtn: 'Отмена',
-    mandatoryChangeBadge: 'ТРЕБОВАНИЕ БЕЗОПАСНОСТИ'
+    mandatoryChangeBadge: 'ТРЕБОВАНИЕ БЕЗОПАСНОСТИ',
+
+    // Users & RBAC
+    usersTitle: 'Пользователи и права доступа',
+    usersSubtitle: 'Создавайте учётные записи для коллег и разделяйте доступ на изменение серверов без передачи пароля admin',
+    addUserBtn: 'Создать пользователя',
+    editUserTitle: 'Редактировать пользователя',
+    createUserTitle: 'Новый пользователь Choreo',
+    displayName: 'Отображаемое имя',
+    userRole: 'Роль доступа',
+    roleAdmin: 'Администратор',
+    roleAdminDesc: 'Полный доступ: управление пользователями, запуск puppet agent -t, изменение узлов и групп.',
+    roleOperator: 'Оператор Puppet',
+    roleOperatorDesc: 'Права как у админа на серверы: запуск puppet agent -t, синхронизация фактов, управление узлами и группами (без управления пользователями).',
+    roleViewer: 'Пользователь (Только просмотр)',
+    roleViewerDesc: 'Безопасный просмотр: графики, отчёты, факты и логи. Запуск puppet agent -t и изменение конфигураций запрещены.',
+    requirePasswordChange: 'Требовать смену пароля при первом входе',
+    resetPasswordOptional: 'Новый пароль (оставьте пустым, чтобы не менять)',
+    deleteUserConfirm: 'Вы уверены, что хотите удалить пользователя',
+    readOnlyNotice: 'Режим чтения: запуск puppet agent -t и изменение конфигураций серверов доступны только Администраторам и Операторам.',
+    permissionDenied: 'Недостаточно прав для выполнения этого действия'
   }
 };
 
