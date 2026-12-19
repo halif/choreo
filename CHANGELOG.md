@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.9.5] - 2026-12-19
+
+### 🚀 Added
+- **Multi-User Accounts & Role-Based Access Control (RBAC):**
+    - Eliminated the need to share the administrator password by introducing individual user accounts persisted in `data/choreo_auth.json` (version 2 schema with automatic migration from legacy single-admin configs).
+    - Three distinct access roles:
+        - **`admin` (Administrator):** Full control — create/edit/delete users, reset passwords, manage roles, trigger `puppet agent -t`, and modify nodes/groups.
+        - **`operator` (Puppet Operator):** Server configuration access — trigger `puppet agent -t` (single, batch, and fleet runs), sync Facter facts, enroll/edit/delete nodes, and manage groups, without access to user administration.
+        - **`viewer` (User / Read-Only):** Safe monitoring mode — view dashboards, nodes, facts, reports, performance analytics, and server health. Cannot trigger `puppet agent -t` or modify server configuration.
+    - Dedicated admin-only **Users & Access (`UsersView`)** tab with role summary matrix, create/edit user modal, optional forced password change on first login, password reset, and inline two-step delete confirmation.
+    - Role-aware UI gating across `Header`, `OverviewView`, `NodesView`, `NodeDetailModal`, and `GroupsView`: hides privileged mutation and `puppet agent -t` controls from `viewer` accounts and displays a clear read-only banner.
+    - Role badge (`admin` / `operator` / `viewer`) rendered next to the active username in the header.
+    - Acting username audit context added to live SSE events when triggering `puppet agent -t` runs.
+    - New admin-only user management endpoints: `GET /api/users`, `POST /api/users`, `PUT /api/users/:username`, and `DELETE /api/users/:username`.
+
+### 🔒 Security
+- **Password Hashing (`scrypt` + Per-User Salt):** All passwords are stored strictly as salted `scrypt` hashes (`salt:hash`) and verified using constant-time comparison (`crypto.timingSafeEqual`); password hashes are never exposed in API responses.
+- **Server-Side RBAC Enforcement:** Added `requireRole(...)` middleware protecting all mutation and Puppet execution endpoints (`/api/run/*`, `/api/nodes/:certname/run`, `/api/nodes/run-all`, `/api/nodes` mutations, `/api/nodes/:certname/sync-facts`, `/api/facts`, `/api/groups` POST, and `/api/users/*`), returning `403 Forbidden` for unauthorized roles while keeping autonomous Puppet Master webhook reporting (`/api/reports`, `/api/webhook/report`) operational.
+- **Admin Safety Guards:** Prevents administrators from deleting or demoting their own account or removing the last remaining `admin` user.
+- **Session Synchronization:** Updating a user's role updates active sessions immediately; resetting another user's password invalidates their existing sessions.
+
+### 🛠️ Fixed
+- **Forced Password Change Modal (`ChangePasswordModal`):** Only prefills the factory `admin` password hint when resetting the default `admin` account, avoiding confusion for newly created users required to change temporary passwords.
+- **API Client Error Handling:** Switched `triggerNodeRun` and mutation calls to surface server JSON errors (including `403 Forbidden`) cleanly via `parseJsonSafe` and toast notifications, without logging out read-only users.
+- **Localization:** Added full English and Russian translations for user management, RBAC role descriptions, read-only notices, and permission error messages.
+
+---
+
 ## [2.9.0] - 2026-12-05
 
 ### 🚀 Added

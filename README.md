@@ -1,9 +1,9 @@
-# 🎭 Choreo v2.9.0
+# 🎭 Choreo v2.9.5
 
 > **Modern, Real-Time Web Dashboard & Control Plane for Puppet Master & Fleet Infrastructure**
 
 [![CI/CD Pipeline](https://github.com/halif/choreo/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/halif/choreo/actions/workflows/ci-cd.yml)
-[![Release](https://img.shields.io/badge/release-v2.9.0-amber.svg)](https://github.com/halif/choreo/releases)
+[![Release](https://img.shields.io/badge/release-v2.9.5-amber.svg)](https://github.com/halif/choreo/releases)
 [![Docker](https://img.shields.io/badge/docker-ghcr.io-blue.svg)](https://github.com/halif/choreo/pkgs/container/choreo)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Puppet](https://img.shields.io/badge/puppet-7.x%20%7C%208.x-orange.svg)](https://puppet.com/)
@@ -44,7 +44,7 @@ Featuring live Server-Sent Events (SSE), instant report ingestion via webhooks, 
 
 ## ✨ Features
 
-- 🔐 **Built-in Authentication & Access Control:** Dedicated `/login` screen, Bearer token sessions, global API protection, mandatory first-login default password change (`admin / admin`), and optional webhook token security (`CHOREO_WEBHOOK_TOKEN`).
+- 🔐 **Multi-User Authentication & RBAC (`admin` / `operator` / `viewer`):** Dedicated `/login` screen, salted `scrypt` password hashing, admin user management panel (**Users & Access**), server-side `403` enforcement restricting `puppet agent -t` and node/group changes to Admins & Operators, read-only Viewer mode, mandatory password change on first login, and optional webhook token security (`CHOREO_WEBHOOK_TOKEN`).
 - 🌐 **Bilingual Interface & Live Language Switcher:** Instant, zero-reload switching between English and Russian with persistent preference saving in `localStorage`.
 - 🩺 **Puppet Master Hardware & CPU Temperature Monitoring:** Real-time CPU temperature polling using Linux hardware thermal zones (`/sys/class/thermal`, `/sys/class/hwmon`) with dynamic ACPI modeling fallback for Docker and virtualized hosts.
 - 🖥️ **Live Node Fleet Inventory:** View node statuses (`unchanged`, `changed`, `failed`, `unresponsive`), FQDN, IPs, operating systems, assigned classes, and environments.
@@ -70,7 +70,7 @@ Featuring live Server-Sent Events (SSE), instant report ingestion via webhooks, 
         │ 2. Webhook report processor (/api/webhook/report)
         ▼
 ┌────────────────────────────────────────────────────────┐
-│                      CHOREO v2.9.0                     │
+│                      CHOREO v2.9.5                     │
 │                                                        │
 │  [ Express API + SSE Bus ] ─── (port 3000)             │
 │            ▲                                           │
@@ -261,7 +261,12 @@ docker run -d \
   ghcr.io/halif/choreo:latest
 ```
 
-> **Security Best Practice (First Login):** When logging in with factory credentials (`admin / admin`), Choreo automatically detects the default password and presents a mandatory, non-dismissible password update modal. The administrator must set a new strong password (min 8 characters) before accessing the control plane. Passwords are saved in `data/choreo_auth.json`.
+> **Multi-User Roles (RBAC):** Administrators can create personal accounts in the **Users & Access** tab without sharing the `admin` password:
+> - **`admin`** — Full access, user & role management, `puppet agent -t`, and node/group changes.
+> - **`operator`** — Can run `puppet agent -t`, sync facts, and manage nodes/groups (no user management).
+> - **`viewer`** — Read-only monitoring access (cannot trigger `puppet agent -t` or change configuration).
+>
+> All passwords are stored as salted `scrypt` hashes in `data/choreo_auth.json`. First login with default factory credentials (`admin / admin`) requires setting a new password (min 8 characters).
 
 > **Note:** Report submissions from Puppet Master (`/api/reports` and `/api/webhook/report`) are exempted from browser sessions to ensure continuous autonomous report ingestion.
 
@@ -276,6 +281,10 @@ docker run -d \
 | `POST` | `/api/auth/change-password` | Change administrator password (requires Bearer token) |
 | `POST` | `/api/auth/logout` | Invalidate current session token |
 | `GET` | `/api/auth/me` | Check active session and current authenticated user |
+| `GET` | `/api/users` | List user accounts (Admin only) |
+| `POST` | `/api/users` | Create user account with role `admin` / `operator` / `viewer` (Admin only) |
+| `PUT` | `/api/users/:username` | Update user role, display name, or reset password (Admin only) |
+| `DELETE` | `/api/users/:username` | Delete user account (Admin only) |
 | `GET` | `/api/metrics` | Cluster health metrics, run durations, and 24h timeline |
 | `GET` | `/api/nodes` | List all discovered Puppet nodes |
 | `GET` | `/api/nodes/:certname` | Node facts, details, and execution history |
