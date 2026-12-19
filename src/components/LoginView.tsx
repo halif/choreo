@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Lock, User, ShieldCheck, ArrowRight, AlertCircle, Globe, Eye, EyeOff } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
+import { AuthUser } from '../types';
 
 interface LoginViewProps {
-  onLoginSuccess: (user: { username: string; role: string }) => void;
+  onLoginSuccess: (user: AuthUser) => void;
   onLogin: (user: string, pass: string) => Promise<any>;
 }
 

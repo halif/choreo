@@ -4,7 +4,8 @@ import {
   PuppetReport,
   NodeGroup,
   DashboardMetrics,
-  LivePuppetEvent
+  LivePuppetEvent,
+  AuthUser
 } from './types';
 import { api } from './services/api';
 import { Header } from './components/Header';
@@ -15,20 +16,21 @@ import { ReportsView } from './components/ReportsView';
 import { PerformanceView } from './components/PerformanceView';
 import { ServerHealthView } from './components/ServerHealthView';
 import { GroupsView } from './components/GroupsView';
+import { UsersView } from './components/UsersView';
 import { NodeDetailModal } from './components/NodeDetailModal';
 import { ReportDetailModal } from './components/ReportDetailModal';
 import { AddNodeModal } from './components/AddNodeModal';
 import { WebhookIntegrationModal } from './components/WebhookIntegrationModal';
 import { LoginView } from './components/LoginView';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
-import { Check, AlertCircle, Info } from 'lucide-react';
+import { Check, AlertCircle, Info, Eye } from 'lucide-react';
 import { useTranslation } from './context/LanguageContext';
 
 export default function App() {
   const { language, t } = useTranslation();
   const [authChecking, setAuthChecking] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [currentUser, setCurrentUser] = useState<{ username: string; role: string; mustChangePassword?: boolean } | null>(null);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
 
   const [activeTab, setActiveTab] = useState<TabType>('overview');
@@ -188,9 +190,6 @@ export default function App() {
     );
     try {
       await api.triggerNodeRun(certname, forcedOutcome);
-    } catch (err: any) {
-      console.warn('triggerNodeRun error or timeout:', err);
-    } finally {
       setTimeout(() => {
         setNodes((prev) =>
           prev.map((n) => (n.certname === certname ? { ...n, isAgentRunning: false } : n))
@@ -203,6 +202,11 @@ export default function App() {
         );
         loadData();
       }, 3000);
+    } catch (err: any) {
+      setNodes((prev) =>
+        prev.map((n) => (n.certname === certname ? { ...n, isAgentRunning: false } : n))
+      );
+      showToast(err?.message || t.permissionDenied, 'warning');
     }
   };
 
@@ -320,6 +324,8 @@ export default function App() {
     }
   };
 
+  const isAdmin = currentUser?.role === 'admin';
+  const canExecuteActions = currentUser?.role === 'admin' || currentUser?.role === 'operator';
   const activeNode = nodes.find((n) => n.certname === selectedNodeCertname) || null;
   const activeReport = reports.find((r) => r.id === selectedReportId) || null;
   const failedNodesCount = nodes.filter((n) => n.status === 'failed').length;
@@ -345,6 +351,9 @@ export default function App() {
         onLoginSuccess={(user) => {
           setIsAuthenticated(true);
           setCurrentUser(user);
+          if (user.role !== 'admin' && activeTab === 'users') {
+            setActiveTab('overview');
+          }
           if (user.mustChangePassword) {
             setShowChangePasswordModal(true);
           }
@@ -367,6 +376,7 @@ export default function App() {
         isLiveConnected={isLiveConnected}
         masterHost={metrics?.masterHost}
         currentUser={currentUser}
+        canExecuteActions={canExecuteActions}
         onLogout={handleLogout}
         onOpenChangePassword={() => setShowChangePasswordModal(true)}
       />
@@ -379,10 +389,19 @@ export default function App() {
         failedCount={failedNodesCount}
         reportCount={reports.length}
         groupCount={groups.length}
+        isAdmin={isAdmin}
       />
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
+        {/* Read-Only Banner for Viewer Users */}
+        {!canExecuteActions && (
+          <div className="rounded-xl border border-slate-800 bg-slate-900/80 px-4 py-3 flex items-center gap-3 text-xs text-slate-300">
+            <Eye className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>{t.readOnlyNotice}</span>
+          </div>
+        )}
+
         {/* Tab 1: Overview */}
         {activeTab === 'overview' && (
           <OverviewView
@@ -396,6 +415,7 @@ export default function App() {
               setActiveTab('nodes');
             }}
             onTriggerRun={handleTriggerRun}
+            canExecuteActions={canExecuteActions}
           />
         )}
 
@@ -411,6 +431,7 @@ export default function App() {
             onTriggerRun={handleTriggerRun}
             onDeleteNode={handleDeleteNode}
             onBatchRun={handleBatchRun}
+            canExecuteActions={canExecuteActions}
           />
         )}
 
@@ -448,6 +469,15 @@ export default function App() {
               setActiveTab('nodes');
             }}
             onCreateGroup={handleCreateGroup}
+            canExecuteActions={canExecuteActions}
+          />
+        )}
+
+        {/* Tab 7: Users & Access Control (Admin Only) */}
+        {activeTab === 'users' && isAdmin && (
+          <UsersView
+            currentUsername={currentUser?.username || 'admin'}
+            onNotify={showToast}
           />
         )}
       </main>
@@ -464,6 +494,7 @@ export default function App() {
             setSelectedReportId(reportId);
           }}
           onUpdateNode={handleUpdateNode}
+          canExecuteActions={canExecuteActions}
         />
       )}
 
@@ -480,7 +511,7 @@ export default function App() {
       )}
 
       {/* Add Node Modal */}
-      {showAddNodeModal && (
+      {canExecuteActions && showAddNodeModal && (
         <AddNodeModal
           groups={groups}
           onClose={() => setShowAddNodeModal(false)}
@@ -489,17 +520,18 @@ export default function App() {
       )}
 
       {/* Integration & Simulator Webhook Modal */}
-      {showIntegrationModal && (
+      {canExecuteActions && showIntegrationModal && (
         <WebhookIntegrationModal
           onClose={() => setShowIntegrationModal(false)}
           onReportSimulated={() => loadData()}
         />
       )}
 
-      {/* Change Password Modal (Mandatory on first login if default password, or voluntary from Header) */}
+      {/* Change Password Modal (Mandatory on first login if default/required, or voluntary from Header) */}
       <ChangePasswordModal
         isOpen={showChangePasswordModal || Boolean(currentUser?.mustChangePassword)}
         isForced={Boolean(currentUser?.mustChangePassword)}
+        username={currentUser?.username}
         onClose={() => {
           if (!currentUser?.mustChangePassword) {
             setShowChangePasswordModal(false);
