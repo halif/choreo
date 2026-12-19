@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ShieldAlert, ShieldCheck, KeyRound, Eye, EyeOff, Lock, AlertCircle, Check, X } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
 import { api } from '../services/api';
@@ -6,6 +6,7 @@ import { api } from '../services/api';
 interface ChangePasswordModalProps {
   isOpen: boolean;
   isForced?: boolean;
+  username?: string;
   onClose?: () => void;
   onSuccess: () => void;
 }
@@ -13,11 +14,13 @@ interface ChangePasswordModalProps {
 export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   isOpen,
   isForced = false,
+  username,
   onClose,
   onSuccess
 }) => {
   const { t, language } = useTranslation();
-  const [currentPassword, setCurrentPassword] = useState(isForced ? 'admin' : '');
+  const isDefaultFactoryAdmin = isForced && (!username || username.toLowerCase() === 'admin');
+  const [currentPassword, setCurrentPassword] = useState(isDefaultFactoryAdmin ? 'admin' : '');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
@@ -27,6 +30,15 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setCurrentPassword(isDefaultFactoryAdmin ? 'admin' : '');
+      setNewPassword('');
+      setConfirmPassword('');
+      setError(null);
+    }
+  }, [isOpen, isDefaultFactoryAdmin]);
 
   if (!isOpen) return null;
 
@@ -75,7 +87,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div 
+      <div
         className="relative w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl shadow-black/80 overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
@@ -87,8 +99,8 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
           <div className="flex items-start justify-between gap-4 mb-5">
             <div className="flex items-center gap-3.5">
               <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 shadow-lg ${
-                isForced 
-                  ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30 shadow-rose-950/40' 
+                isForced
+                  ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30 shadow-rose-950/40'
                   : 'bg-amber-500/15 text-amber-400 border border-amber-500/30 shadow-amber-950/40'
               }`}>
                 {isForced ? <ShieldAlert className="w-6 h-6 animate-pulse" /> : <KeyRound className="w-6 h-6" />}
@@ -106,9 +118,9 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
                 </div>
                 <p className="text-xs text-slate-400 mt-1 leading-relaxed">
                   {isForced ? t.forceChangePasswordDesc : (
-                    language === 'ru' 
-                      ? 'Обновите пароль администратора панели управления Puppet' 
-                      : 'Update administrator password for Choreo Puppet dashboard'
+                    language === 'ru'
+                      ? 'Обновите пароль вашей учётной записи Choreo'
+                      : 'Update your personal password for Choreo dashboard'
                   )}
                 </p>
               </div>
@@ -145,7 +157,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
                   type={showCurrentPassword ? 'text' : 'password'}
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="admin"
+                  placeholder={isDefaultFactoryAdmin ? 'admin' : '••••••••'}
                   required
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 pr-10 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all font-mono"
                 />
@@ -157,7 +169,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
                   {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-              {isForced && (
+              {isDefaultFactoryAdmin && (
                 <p className="text-[11px] text-amber-400/90 mt-1 flex items-center gap-1 font-mono">
                   <span>ℹ️</span>
                   <span>
