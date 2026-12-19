@@ -1,6 +1,7 @@
 import React from 'react';
-import { Server, Play, Plus, Radio, Layers, Terminal, Sparkles, Globe, LogOut, User, KeyRound } from 'lucide-react';
+import { Play, Plus, Radio, Layers, Sparkles, Globe, LogOut, User, KeyRound } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
+import { AuthUser } from '../types';
 
 interface HeaderProps {
   currentEnvironment: string;
@@ -12,7 +13,8 @@ interface HeaderProps {
   isLiveConnected: boolean;
   puppetMasterHost?: string;
   masterHost?: string;
-  currentUser?: { username: string; role: string; mustChangePassword?: boolean } | null;
+  currentUser?: AuthUser | null;
+  canExecuteActions?: boolean;
   onLogout?: () => void;
   onOpenChangePassword?: () => void;
 }
@@ -28,6 +30,7 @@ export const Header: React.FC<HeaderProps> = ({
   puppetMasterHost,
   masterHost,
   currentUser,
+  canExecuteActions = true,
   onLogout,
   onOpenChangePassword
 }) => {
@@ -121,43 +124,49 @@ export const Header: React.FC<HeaderProps> = ({
             </select>
           </div>
 
-          {/* Integration / Setup Button */}
-          <button
-            id="btn-open-integration"
-            onClick={onOpenIntegration}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700/80 text-slate-200 border border-slate-700 transition cursor-pointer"
-            title="Puppet Server Webhook Integration"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span className="hidden sm:inline">{t.webhookSim}</span>
-            <span className="sm:hidden">Webhook</span>
-          </button>
+          {/* Integration / Setup Button (Operators & Admins only) */}
+          {canExecuteActions && (
+            <button
+              id="btn-open-integration"
+              onClick={onOpenIntegration}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700/80 text-slate-200 border border-slate-700 transition cursor-pointer"
+              title="Puppet Server Webhook Integration"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+              <span className="hidden sm:inline">{t.webhookSim}</span>
+              <span className="sm:hidden">Webhook</span>
+            </button>
+          )}
 
-          {/* Trigger Fleet Run */}
-          <button
-            id="btn-trigger-fleet-run"
-            onClick={onTriggerFleetRun}
-            disabled={isFleetRunning}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
-              isFleetRunning
-                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 cursor-wait'
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
-            }`}
-            title="Trigger puppet agent -t across all nodes"
-          >
-            <Play className={`w-3.5 h-3.5 ${isFleetRunning ? 'animate-spin text-amber-400' : 'text-slate-300'}`} />
-            <span>{isFleetRunning ? t.runningFleet : t.fleetRun}</span>
-          </button>
+          {/* Trigger Fleet Run (Operators & Admins only) */}
+          {canExecuteActions && (
+            <button
+              id="btn-trigger-fleet-run"
+              onClick={onTriggerFleetRun}
+              disabled={isFleetRunning}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                isFleetRunning
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 cursor-wait'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+              }`}
+              title="Trigger puppet agent -t across all nodes"
+            >
+              <Play className={`w-3.5 h-3.5 ${isFleetRunning ? 'animate-spin text-amber-400' : 'text-slate-300'}`} />
+              <span>{isFleetRunning ? t.runningFleet : t.fleetRun}</span>
+            </button>
+          )}
 
-          {/* Enroll Node Button */}
-          <button
-            id="btn-add-node"
-            onClick={onOpenAddNode}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold shadow-sm transition cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{t.enrollNode}</span>
-          </button>
+          {/* Enroll Node Button (Operators & Admins only) */}
+          {canExecuteActions && (
+            <button
+              id="btn-add-node"
+              onClick={onOpenAddNode}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold shadow-sm transition cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{t.enrollNode}</span>
+            </button>
+          )}
 
           {/* User Profile, Password Change & Logout */}
           {currentUser && (
@@ -168,6 +177,17 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <User className="w-3.5 h-3.5 text-amber-400" />
                 <span className="font-semibold">{currentUser.username}</span>
+                <span
+                  className={`text-[10px] uppercase px-1.5 py-0.5 rounded font-bold tracking-wider ${
+                    currentUser.role === 'admin'
+                      ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                      : currentUser.role === 'operator'
+                      ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30'
+                      : 'bg-slate-800 text-slate-400 border border-slate-700'
+                  }`}
+                >
+                  {currentUser.role}
+                </span>
                 {currentUser.mustChangePassword && (
                   <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse ml-0.5" title={t.forceChangePasswordTitle} />
                 )}
