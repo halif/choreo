@@ -1,14 +1,10 @@
-import { PuppetNode, PuppetReport, NodeGroup, DashboardMetrics, LivePuppetEvent } from '../types';
+import { PuppetNode, PuppetReport, NodeGroup, DashboardMetrics, LivePuppetEvent, AuthUser, ManagedUser, UserRole } from '../types';
 
 export interface AuthStatus {
   authEnabled: boolean;
   authenticated: boolean;
   mustChangePassword?: boolean;
-  user?: {
-    username: string;
-    role: string;
-    mustChangePassword?: boolean;
-  };
+  user?: AuthUser;
 }
 
 const TOKEN_KEY = 'choreo_token';
@@ -37,7 +33,7 @@ async function request(url: string, options: RequestInit = {}): Promise<Response
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  const response = await fetch(url, { ...options, headers });
+  const response = await fetch(url, { credentials: 'same-origin', ...options, headers });
   if (response.status === 401 && !url.includes('/api/auth/login')) {
     setStoredToken(null);
     if (typeof window !== 'undefined' && !url.includes('/api/auth/me')) {
@@ -47,30 +43,60 @@ async function request(url: string, options: RequestInit = {}): Promise<Response
   return response;
 }
 
+async function parseJsonSafe(res: Response): Promise<any> {
+  const text = await res.text();
+  if (!text) return {};
+  const trimmed = text.trim();
+  if (trimmed.startsWith('<')) {
+    const isRu = typeof navigator !== 'undefined' && (localStorage.getItem('choreo_lang') === 'ru' || (!localStorage.getItem('choreo_lang') && navigator.language?.startsWith('ru')));
+    throw new Error(
+      isRu
+        ? 'API вернул HTML вместо JSON (проверьте cookie в iframe браузера или откройте предпросмотр в новой вкладке)'
+        : 'API returned HTML instead of JSON (browser iframe cookie policy or proxy may be intercepting the request — try opening in a new tab)'
+    );
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`Invalid JSON response (${res.status})`);
+  }
+}
+
 export const api = {
   getToken(): string | null {
     return getStoredToken();
   },
 
   async getAuthStatus(): Promise<AuthStatus> {
-    const res = await request('/api/auth/me');
-    if (!res.ok) {
+    try {
+      const res = await request('/api/auth/me');
+      if (!res.ok) {
+        return { authEnabled: true, authenticated: false };
+      }
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) {
+        return { authEnabled: true, authenticated: false };
+      }
+      return await res.json();
+    } catch {
       return { authEnabled: true, authenticated: false };
     }
-    return res.json();
   },
 
-  async login(username: string, password: string): Promise<{ success: boolean; token: string; user: { username: string; role: string; mustChangePassword?: boolean } }> {
+  async login(username: string, password: string): Promise<{ success: boolean; token: string; user: AuthUser }> {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
       body: JSON.stringify({ username, password })
     });
+    const data = await parseJsonSafe(res);
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Authentication failed');
+      throw new Error(data.error || 'Authentication failed');
     }
-    const data = await res.json();
     setStoredToken(data.token);
     return data;
   },
@@ -78,14 +104,17 @@ export const api = {
   async changePassword(currentPassword: string, newPassword: string): Promise<{ success: boolean; message: string; mustChangePassword: boolean }> {
     const res = await request('/api/auth/change-password', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
       body: JSON.stringify({ currentPassword, newPassword })
     });
+    const data = await parseJsonSafe(res);
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Failed to change password');
+      throw new Error(data.error || 'Failed to change password');
     }
-    return res.json();
+    return data;
   },
 
   async logout(): Promise<void> {
@@ -93,6 +122,67 @@ export const api = {
       await request('/api/auth/logout', { method: 'POST' });
     } catch {}
     setStoredToken(null);
+  },
+
+  // Admin User Management
+  async getUsers(): Promise<ManagedUser[]> {
+    const res = await request('/api/users');
+    const data = await parseJsonSafe(res);
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to fetch users');
+    }
+    return data;
+  },
+
+  async createUser(payload: {
+    username: string;
+    displayName?: string;
+    role: UserRole;
+    password: string;
+    mustChangePassword?: boolean;
+  }): Promise<ManagedUser> {
+    const res = await request('/api/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await parseJsonSafe(res);
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to create user');
+    }
+    return data;
+  },
+
+  async updateUser(
+    username: string,
+    payload: {
+      displayName?: string;
+      role?: UserRole;
+      password?: string;
+      mustChangePassword?: boolean;
+    }
+  ): Promise<ManagedUser> {
+    const res = await request(`/api/users/${encodeURIComponent(username)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await parseJsonSafe(res);
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to update user');
+    }
+    return data;
+  },
+
+  async deleteUser(username: string): Promise<void> {
+    const res = await request(`/api/users/${encodeURIComponent(username)}`, {
+      method: 'DELETE',
+      headers: { 'Accept': 'application/json' }
+    });
+    const data = await parseJsonSafe(res);
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to delete user');
+    }
   },
 
   async getMetrics(): Promise<DashboardMetrics> {
@@ -125,11 +215,11 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
+    const parsed = await parseJsonSafe(res);
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Failed to create node');
+      throw new Error(parsed.error || 'Failed to create node');
     }
-    return res.json();
+    return parsed;
   },
 
   async updateNode(certname: string, data: Partial<PuppetNode>): Promise<PuppetNode> {
@@ -138,42 +228,50 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
-    if (!res.ok) throw new Error('Failed to update node');
-    return res.json();
+    const parsed = await parseJsonSafe(res);
+    if (!res.ok) throw new Error(parsed.error || 'Failed to update node');
+    return parsed;
   },
 
   async deleteNode(certname: string): Promise<void> {
     const res = await request(`/api/nodes/${encodeURIComponent(certname)}`, {
       method: 'DELETE',
     });
-    if (!res.ok) throw new Error('Failed to delete node');
+    if (!res.ok) {
+      const parsed = await parseJsonSafe(res).catch(() => ({}));
+      throw new Error(parsed.error || 'Failed to delete node');
+    }
   },
 
   async syncNodeFacts(certname: string): Promise<{ success: boolean; facts: any; count: number }> {
     const res = await request(`/api/nodes/${encodeURIComponent(certname)}/sync-facts`, {
       method: 'POST',
     });
-    if (!res.ok) throw new Error('Failed to sync node facts');
-    return res.json();
+    const parsed = await parseJsonSafe(res);
+    if (!res.ok) throw new Error(parsed.error || 'Failed to sync node facts');
+    return parsed;
   },
 
   async triggerNodeRun(certname: string, forcedOutcome?: string): Promise<{ message: string; status: string }> {
-    request(`/api/nodes/${encodeURIComponent(certname)}/run`, {
+    const res = await request(`/api/nodes/${encodeURIComponent(certname)}/run`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ forcedOutcome: forcedOutcome || 'success' }),
-    }).catch(err => {
-      console.warn('Silent non-blocking run trigger:', err);
     });
-    return { message: `Puppet agent triggered for ${certname}`, status: 'running' };
+    const parsed = await parseJsonSafe(res);
+    if (!res.ok) {
+      throw new Error(parsed.error || `Failed to trigger puppet agent on ${certname}`);
+    }
+    return { message: parsed.message || `Puppet agent triggered for ${certname}`, status: parsed.status || 'running' };
   },
 
   async triggerFleetRun(): Promise<{ message: string; status: string }> {
     const res = await request('/api/nodes/run-all', {
       method: 'POST',
     });
-    if (!res.ok) throw new Error('Failed to trigger fleet run');
-    return res.json();
+    const parsed = await parseJsonSafe(res);
+    if (!res.ok) throw new Error(parsed.error || 'Failed to trigger fleet run');
+    return parsed;
   },
 
   async getReports(params?: { certname?: string; status?: string; environment?: string; limit?: number }): Promise<PuppetReport[]> {
@@ -200,11 +298,11 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(reportData),
     });
+    const parsed = await parseJsonSafe(res);
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Failed to submit Puppet report');
+      throw new Error(parsed.error || 'Failed to submit Puppet report');
     }
-    return res.json();
+    return parsed;
   },
 
   async getGroups(): Promise<NodeGroup[]> {
@@ -219,8 +317,9 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
-    if (!res.ok) throw new Error('Failed to create node group');
-    return res.json();
+    const parsed = await parseJsonSafe(res);
+    if (!res.ok) throw new Error(parsed.error || 'Failed to create node group');
+    return parsed;
   },
 
   async getServerHealth(): Promise<any> {

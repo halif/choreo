@@ -15,7 +15,15 @@ app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
 // Fallback body parser for raw stream data
 app.use((req, _res, next) => {
-  if (req.body && Object.keys(req.body).length > 0) return next();
+  if (
+    req.method === "GET" ||
+    req.method === "HEAD" ||
+    req.method === "OPTIONS" ||
+    req.readableEnded ||
+    (req.body && Object.keys(req.body).length > 0)
+  ) {
+    return next();
+  }
   let data = "";
   req.on("data", chunk => { data += chunk; });
   req.on("end", () => {
@@ -241,28 +249,123 @@ function broadcastEvent(event: any) {
 }
 
 // ---------------------------------------------------------------------------
-// Authentication & Security (Self-Hosted Admin Auth)
+// Authentication, Multi-User Store & RBAC (Self-Hosted)
 // ---------------------------------------------------------------------------
+type UserRole = "admin" | "operator" | "viewer";
+
+const VALID_ROLES: UserRole[] = ["admin", "operator", "viewer"];
+
+interface StoredUser {
+  username: string;
+  displayName: string;
+  role: UserRole;
+  passwordHash: string;
+  mustChangePassword: boolean;
+  createdAt: string;
+  updatedAt: string;
+  createdBy?: string;
+}
+
 const AUTH_ENABLED = process.env.CHOREO_AUTH_ENABLED !== "false";
-const ADMIN_USER = process.env.CHOREO_ADMIN_USER || "admin";
-let ADMIN_PASS = process.env.CHOREO_ADMIN_PASSWORD || "admin";
+const ADMIN_USER = (process.env.CHOREO_ADMIN_USER || "admin").trim() || "admin";
+const INITIAL_ADMIN_PASS = process.env.CHOREO_ADMIN_PASSWORD || "admin";
 const WEBHOOK_TOKEN = process.env.CHOREO_WEBHOOK_TOKEN || "";
 
 const AUTH_CONFIG_FILE = path.join(process.cwd(), "data", "choreo_auth.json");
-let isDefaultPassword = (ADMIN_PASS === "admin");
 
-// Загрузка сохранённого пароля из choreo_auth.json, если файл существует
-try {
-  if (fs.existsSync(AUTH_CONFIG_FILE)) {
-    const raw = fs.readFileSync(AUTH_CONFIG_FILE, "utf-8");
-    const parsed = JSON.parse(raw);
-    if (parsed.adminPass) {
-      ADMIN_PASS = parsed.adminPass;
-      isDefaultPassword = parsed.isDefaultPassword !== undefined ? parsed.isDefaultPassword : (ADMIN_PASS === "admin");
-    }
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password: string, storedHash: string): boolean {
+  if (!storedHash || !storedHash.includes(":")) return false;
+  const [salt, originalHex] = storedHash.split(":");
+  if (!salt || !originalHex) return false;
+  try {
+    const derived = crypto.scryptSync(password, salt, 64);
+    const original = Buffer.from(originalHex, "hex");
+    if (derived.length !== original.length) return false;
+    return crypto.timingSafeEqual(derived, original);
+  } catch {
+    return false;
   }
-} catch (e) {
-  console.warn("Could not load auth config:", e);
+}
+
+function sanitizeUser(u: StoredUser) {
+  return {
+    username: u.username,
+    displayName: u.displayName || u.username,
+    role: u.role,
+    mustChangePassword: Boolean(u.mustChangePassword),
+    createdAt: u.createdAt,
+    updatedAt: u.updatedAt,
+    createdBy: u.createdBy
+  };
+}
+
+let usersStore: StoredUser[] = [];
+
+function loadAuthConfig() {
+  const nowIso = new Date().toISOString();
+  try {
+    if (fs.existsSync(AUTH_CONFIG_FILE)) {
+      const raw = fs.readFileSync(AUTH_CONFIG_FILE, "utf-8");
+      const parsed = JSON.parse(raw);
+
+      if (Array.isArray(parsed.users) && parsed.users.length > 0) {
+        usersStore = parsed.users
+          .filter((u: any) => u && typeof u.username === "string" && typeof u.passwordHash === "string")
+          .map((u: any) => ({
+            username: u.username.trim(),
+            displayName: typeof u.displayName === "string" && u.displayName.trim() ? u.displayName.trim() : u.username.trim(),
+            role: VALID_ROLES.includes(u.role) ? u.role : "viewer",
+            passwordHash: u.passwordHash,
+            mustChangePassword: Boolean(u.mustChangePassword),
+            createdAt: u.createdAt || nowIso,
+            updatedAt: u.updatedAt || nowIso,
+            createdBy: u.createdBy
+          }));
+      } else if (parsed.adminPass) {
+        // Migrate legacy single-admin choreo_auth.json format seamlessly
+        const legacyUser = (typeof parsed.username === "string" && parsed.username.trim()) || ADMIN_USER;
+        const legacyMustChange =
+          parsed.isDefaultPassword !== undefined ? Boolean(parsed.isDefaultPassword) : parsed.adminPass === "admin";
+        usersStore = [
+          {
+            username: legacyUser,
+            displayName: "Administrator",
+            role: "admin",
+            passwordHash: hashPassword(String(parsed.adminPass)),
+            mustChangePassword: legacyMustChange,
+            createdAt: nowIso,
+            updatedAt: parsed.updatedAt || nowIso,
+            createdBy: "system"
+          }
+        ];
+        persistAuthConfig();
+      }
+    }
+  } catch (e) {
+    console.warn("Could not load auth config:", e);
+  }
+
+  // Ensure at least one admin user exists in memory if no config file exists yet
+  if (usersStore.length === 0) {
+    usersStore = [
+      {
+        username: ADMIN_USER,
+        displayName: "Administrator",
+        role: "admin",
+        passwordHash: hashPassword(INITIAL_ADMIN_PASS),
+        mustChangePassword: INITIAL_ADMIN_PASS === "admin",
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        createdBy: "system"
+      }
+    ];
+  }
 }
 
 function persistAuthConfig() {
@@ -275,9 +378,8 @@ function persistAuthConfig() {
       AUTH_CONFIG_FILE,
       JSON.stringify(
         {
-          username: ADMIN_USER,
-          adminPass: ADMIN_PASS,
-          isDefaultPassword,
+          version: 2,
+          users: usersStore,
           updatedAt: new Date().toISOString()
         },
         null,
@@ -289,13 +391,33 @@ function persistAuthConfig() {
   }
 }
 
+loadAuthConfig();
+
 interface SessionData {
   username: string;
-  role: string;
+  role: UserRole;
   createdAt: number;
 }
 
 const activeSessions = new Map<string, SessionData>();
+
+function findUser(username: string): StoredUser | undefined {
+  const normalized = username.trim().toLowerCase();
+  return usersStore.find(u => u.username.toLowerCase() === normalized);
+}
+
+function syncUserSessions(username: string, role?: UserRole, invalidate: boolean = false) {
+  const normalized = username.toLowerCase();
+  for (const [token, sess] of activeSessions.entries()) {
+    if (sess.username.toLowerCase() === normalized) {
+      if (invalidate) {
+        activeSessions.delete(token);
+      } else if (role) {
+        sess.role = role;
+      }
+    }
+  }
+}
 
 function extractToken(req: Request): string | null {
   const authHeader = req.headers.authorization;
@@ -308,9 +430,44 @@ function extractToken(req: Request): string | null {
   return null;
 }
 
+function getAuthenticatedUser(req: Request): { session: SessionData; user: StoredUser } | null {
+  const token = extractToken(req);
+  if (!token || !activeSessions.has(token)) return null;
+  const session = activeSessions.get(token)!;
+  const user = findUser(session.username);
+  if (!user) {
+    activeSessions.delete(token);
+    return null;
+  }
+  session.role = user.role;
+  return { session, user };
+}
+
+function requireRole(...allowedRoles: UserRole[]) {
+  return (req: Request, res: Response, next: any) => {
+    if (!AUTH_ENABLED) return next();
+    const authUser: StoredUser | undefined = (req as any).authUser;
+    if (!authUser) {
+      return res.status(401).json({ error: "Unauthorized access", authRequired: true });
+    }
+    if (!allowedRoles.includes(authUser.role)) {
+      return res.status(403).json({
+        error: "Forbidden: insufficient permissions for this action",
+        requiredRoles: allowedRoles,
+        currentRole: authUser.role
+      });
+    }
+    next();
+  };
+}
+
 // Auth status endpoint (checks if auth is enabled)
 app.get("/api/auth/status", (_req: Request, res: Response) => {
-  res.json({ authEnabled: AUTH_ENABLED, mustChangePassword: isDefaultPassword });
+  const adminUser = findUser(ADMIN_USER) || usersStore.find(u => u.role === "admin");
+  res.json({
+    authEnabled: AUTH_ENABLED,
+    mustChangePassword: Boolean(adminUser?.mustChangePassword)
+  });
 });
 
 // Current user profile verification
@@ -319,23 +476,23 @@ app.get("/api/auth/me", (req: Request, res: Response) => {
     return res.json({
       authEnabled: false,
       authenticated: true,
-      user: { username: "anonymous", role: "admin", mustChangePassword: false }
+      user: { username: "anonymous", displayName: "Administrator", role: "admin", mustChangePassword: false }
     });
   }
 
-  const token = extractToken(req);
-  if (!token || !activeSessions.has(token)) {
+  const auth = getAuthenticatedUser(req);
+  if (!auth) {
     return res.status(401).json({ authEnabled: true, authenticated: false });
   }
 
-  const session = activeSessions.get(token)!;
   res.json({
     authEnabled: true,
     authenticated: true,
     user: {
-      username: session.username,
-      role: session.role,
-      mustChangePassword: isDefaultPassword
+      username: auth.user.username,
+      displayName: auth.user.displayName,
+      role: auth.user.role,
+      mustChangePassword: auth.user.mustChangePassword
     }
   });
 });
@@ -344,22 +501,19 @@ app.get("/api/auth/me", (req: Request, res: Response) => {
 app.post("/api/auth/login", (req: Request, res: Response) => {
   const { username, password } = req.body || {};
 
-  if (!username || !password) {
+  if (!username || !password || typeof username !== "string" || typeof password !== "string") {
     return res.status(400).json({ error: "Username and password are required" });
   }
 
-  // Constant-time check or standard comparison for admin credentials
-  const validUser = username.trim() === ADMIN_USER;
-  const validPass = password === ADMIN_PASS;
-
-  if (!validUser || !validPass) {
+  const user = findUser(username);
+  if (!user || !verifyPassword(password, user.passwordHash)) {
     return res.status(401).json({ error: "Invalid username or password" });
   }
 
   const token = `chr-${crypto.randomBytes(24).toString("hex")}`;
   activeSessions.set(token, {
-    username: ADMIN_USER,
-    role: "admin",
+    username: user.username,
+    role: user.role,
     createdAt: Date.now()
   });
 
@@ -367,17 +521,18 @@ app.post("/api/auth/login", (req: Request, res: Response) => {
     success: true,
     token,
     user: {
-      username: ADMIN_USER,
-      role: "admin",
-      mustChangePassword: isDefaultPassword
+      username: user.username,
+      displayName: user.displayName,
+      role: user.role,
+      mustChangePassword: user.mustChangePassword
     }
   });
 });
 
-// Change admin password endpoint
+// Change own password endpoint (any authenticated user)
 app.post("/api/auth/change-password", (req: Request, res: Response) => {
-  const token = extractToken(req);
-  if (!token || !activeSessions.has(token)) {
+  const auth = getAuthenticatedUser(req);
+  if (!auth) {
     return res.status(401).json({ error: "Unauthorized access" });
   }
 
@@ -387,7 +542,7 @@ app.post("/api/auth/change-password", (req: Request, res: Response) => {
     return res.status(400).json({ error: "Both current and new password are required" });
   }
 
-  if (currentPassword !== ADMIN_PASS) {
+  if (!verifyPassword(String(currentPassword), auth.user.passwordHash)) {
     return res.status(400).json({ error: "Current password is incorrect" });
   }
 
@@ -395,7 +550,7 @@ app.post("/api/auth/change-password", (req: Request, res: Response) => {
     return res.status(400).json({ error: "Password must be at least 8 characters long" });
   }
 
-  if (newPassword.trim() === "admin") {
+  if (newPassword.trim().toLowerCase() === "admin") {
     return res.status(400).json({ error: "New password cannot be 'admin'" });
   }
 
@@ -403,8 +558,9 @@ app.post("/api/auth/change-password", (req: Request, res: Response) => {
     return res.status(400).json({ error: "New password must differ from current password" });
   }
 
-  ADMIN_PASS = newPassword;
-  isDefaultPassword = false;
+  auth.user.passwordHash = hashPassword(newPassword);
+  auth.user.mustChangePassword = false;
+  auth.user.updatedAt = new Date().toISOString();
   persistAuthConfig();
 
   res.json({
@@ -425,11 +581,26 @@ app.post("/api/auth/logout", (req: Request, res: Response) => {
 
 // Global API protection middleware
 app.use("/api", (req: Request, res: Response, next) => {
-  if (!AUTH_ENABLED) return next();
+  if (!AUTH_ENABLED) {
+    (req as any).authUser = { username: "anonymous", role: "admin" as UserRole };
+    return next();
+  }
   if (req.path.startsWith("/auth/")) return next();
 
   // Allow report webhook ingestion from Puppet Master (with optional secret token)
+  // If a logged-in viewer explicitly calls this from the browser simulator, block with 403
   if (req.path === "/reports" || req.path === "/webhook/report") {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      const auth = getAuthenticatedUser(req);
+      if (auth && auth.user.role === "viewer") {
+        return res.status(403).json({
+          error: "Forbidden: read-only users cannot simulate or submit reports",
+          requiredRoles: ["admin", "operator"],
+          currentRole: auth.user.role
+        });
+      }
+    }
     if (WEBHOOK_TOKEN) {
       const headerToken = req.headers["x-choreo-token"] || extractToken(req);
       if (headerToken !== WEBHOOK_TOKEN) {
@@ -439,12 +610,153 @@ app.use("/api", (req: Request, res: Response, next) => {
     return next();
   }
 
-  const token = extractToken(req);
-  if (!token || !activeSessions.has(token)) {
+  const auth = getAuthenticatedUser(req);
+  if (!auth) {
     return res.status(401).json({ error: "Unauthorized access", authRequired: true });
   }
 
+  (req as any).authUser = auth.user;
   next();
+});
+
+// ---------------------------------------------------------------------------
+// Admin User Management API (/api/users)
+// ---------------------------------------------------------------------------
+app.get("/api/users", requireRole("admin"), (_req: Request, res: Response) => {
+  res.json(usersStore.map(sanitizeUser));
+});
+
+app.post("/api/users", requireRole("admin"), (req: Request, res: Response) => {
+  const authUser: StoredUser = (req as any).authUser;
+  const { username, displayName, role, password, mustChangePassword } = req.body || {};
+
+  if (typeof username !== "string" || !username.trim()) {
+    return res.status(400).json({ error: "Username is required" });
+  }
+
+  const cleanUsername = username.trim();
+  if (cleanUsername.length < 3 || cleanUsername.length > 32 || !/^[a-zA-Z0-9._-]+$/.test(cleanUsername)) {
+    return res.status(400).json({
+      error: "Username must be 3-32 characters and contain only letters, numbers, dots, underscores, or hyphens"
+    });
+  }
+
+  if (findUser(cleanUsername)) {
+    return res.status(409).json({ error: `User '${cleanUsername}' already exists` });
+  }
+
+  if (!VALID_ROLES.includes(role)) {
+    return res.status(400).json({ error: "Invalid role. Allowed roles: admin, operator, viewer" });
+  }
+
+  if (typeof password !== "string" || password.trim().length < 8) {
+    return res.status(400).json({ error: "Password must be at least 8 characters long" });
+  }
+
+  if (password.trim().toLowerCase() === "admin") {
+    return res.status(400).json({ error: "Password cannot be 'admin'" });
+  }
+
+  const nowIso = new Date().toISOString();
+  const newUser: StoredUser = {
+    username: cleanUsername,
+    displayName: typeof displayName === "string" && displayName.trim() ? displayName.trim().slice(0, 64) : cleanUsername,
+    role,
+    passwordHash: hashPassword(password),
+    mustChangePassword: Boolean(mustChangePassword),
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    createdBy: authUser?.username || "admin"
+  };
+
+  usersStore.push(newUser);
+  persistAuthConfig();
+
+  broadcastEvent({
+    type: "node_updated",
+    title: "User Created",
+    certname: cleanUsername,
+    message: `Account '${cleanUsername}' (${role}) created by ${authUser?.username || "admin"}`,
+    timestamp: nowIso
+  });
+
+  res.status(201).json(sanitizeUser(newUser));
+});
+
+app.put("/api/users/:username", requireRole("admin"), (req: Request, res: Response) => {
+  const authUser: StoredUser = (req as any).authUser;
+  const target = findUser(req.params.username);
+  if (!target) {
+    return res.status(404).json({ error: `User '${req.params.username}' not found` });
+  }
+
+  const { displayName, role, password, mustChangePassword } = req.body || {};
+
+  if (role !== undefined) {
+    if (!VALID_ROLES.includes(role)) {
+      return res.status(400).json({ error: "Invalid role. Allowed roles: admin, operator, viewer" });
+    }
+    if (target.username.toLowerCase() === authUser?.username.toLowerCase() && role !== "admin") {
+      return res.status(400).json({ error: "You cannot remove your own admin role" });
+    }
+    const adminCount = usersStore.filter(u => u.role === "admin").length;
+    if (target.role === "admin" && role !== "admin" && adminCount <= 1) {
+      return res.status(400).json({ error: "Cannot demote the last remaining administrator" });
+    }
+    target.role = role;
+  }
+
+  if (typeof displayName === "string") {
+    target.displayName = displayName.trim() ? displayName.trim().slice(0, 64) : target.username;
+  }
+
+  let passwordReset = false;
+  if (password !== undefined && password !== "") {
+    if (typeof password !== "string" || password.trim().length < 8) {
+      return res.status(400).json({ error: "Password must be at least 8 characters long" });
+    }
+    if (password.trim().toLowerCase() === "admin") {
+      return res.status(400).json({ error: "Password cannot be 'admin'" });
+    }
+    target.passwordHash = hashPassword(password);
+    passwordReset = true;
+  }
+
+  if (typeof mustChangePassword === "boolean") {
+    target.mustChangePassword = mustChangePassword;
+  }
+
+  target.updatedAt = new Date().toISOString();
+  persistAuthConfig();
+
+  // Sync active sessions (invalidate target's sessions if another admin reset their password)
+  const shouldInvalidate = passwordReset && target.username.toLowerCase() !== authUser?.username.toLowerCase();
+  syncUserSessions(target.username, target.role, shouldInvalidate);
+
+  res.json(sanitizeUser(target));
+});
+
+app.delete("/api/users/:username", requireRole("admin"), (req: Request, res: Response) => {
+  const authUser: StoredUser = (req as any).authUser;
+  const target = findUser(req.params.username);
+  if (!target) {
+    return res.status(404).json({ error: `User '${req.params.username}' not found` });
+  }
+
+  if (target.username.toLowerCase() === authUser?.username.toLowerCase()) {
+    return res.status(400).json({ error: "You cannot delete your own account" });
+  }
+
+  const adminCount = usersStore.filter(u => u.role === "admin").length;
+  if (target.role === "admin" && adminCount <= 1) {
+    return res.status(400).json({ error: "Cannot delete the last remaining administrator" });
+  }
+
+  usersStore = usersStore.filter(u => u.username.toLowerCase() !== target.username.toLowerCase());
+  syncUserSessions(target.username, undefined, true);
+  persistAuthConfig();
+
+  res.json({ success: true, message: `User '${target.username}' deleted` });
 });
 
 // Live events SSE endpoint
@@ -673,7 +985,7 @@ app.get("/api/nodes/:certname", (req: Request, res: Response) => {
 });
 
 // Create / Register node
-app.post("/api/nodes", (req: Request, res: Response) => {
+app.post("/api/nodes", requireRole("admin", "operator"), (req: Request, res: Response) => {
   const { certname, environment, ip, os: nodeOs, groups: nodeGroups, classes } = req.body;
   if (!certname) {
     return res.status(400).json({ error: "certname is required" });
@@ -719,7 +1031,7 @@ app.post("/api/nodes", (req: Request, res: Response) => {
 });
 
 // Update node (classes, groups, facts, etc.)
-app.put("/api/nodes/:certname", (req: Request, res: Response) => {
+app.put("/api/nodes/:certname", requireRole("admin", "operator"), (req: Request, res: Response) => {
   const { certname } = req.params;
   const idx = nodes.findIndex(n => n.certname === certname);
   if (idx === -1) {
@@ -755,7 +1067,7 @@ app.put("/api/nodes/:certname", (req: Request, res: Response) => {
 });
 
 // Delete node
-app.delete("/api/nodes/:certname", (req: Request, res: Response) => {
+app.delete("/api/nodes/:certname", requireRole("admin", "operator"), (req: Request, res: Response) => {
   const { certname } = req.params;
   nodes = nodes.filter(n => n.certname !== certname);
   reports = reports.filter(r => r.certname !== certname);
@@ -763,7 +1075,7 @@ app.delete("/api/nodes/:certname", (req: Request, res: Response) => {
 });
 
 // Sync node facts (facter local execution)
-app.post("/api/nodes/:certname/sync-facts", (req: Request, res: Response) => {
+app.post("/api/nodes/:certname/sync-facts", requireRole("admin", "operator"), (req: Request, res: Response) => {
   const { certname } = req.params;
   let node = nodes.find(n => n.certname === certname);
   if (!node) {
@@ -799,7 +1111,7 @@ app.post("/api/nodes/:certname/sync-facts", (req: Request, res: Response) => {
 });
 
 // Direct Facts Upload (facter -p --json | curl -X POST .../api/facts -d @-)
-app.post(["/api/facts", "/api/nodes/:certname/facts"], (req: Request, res: Response) => {
+app.post(["/api/facts", "/api/nodes/:certname/facts"], requireRole("admin", "operator"), (req: Request, res: Response) => {
   const b = req.body || {};
   const uploadedFacts = b.values || b.facts || b;
 
@@ -863,7 +1175,8 @@ app.post(["/api/facts", "/api/nodes/:certname/facts"], (req: Request, res: Respo
 });
 
 // Trigger fleet run (all nodes)
-app.post("/api/nodes/run-all", (_req: Request, res: Response) => {
+app.post("/api/nodes/run-all", requireRole("admin", "operator"), (req: Request, res: Response) => {
+  const actor = (req as any).authUser?.username || "admin";
   const nowIso = new Date().toISOString();
   nodes.forEach(node => {
     node.isAgentRunning = true;
@@ -871,7 +1184,7 @@ app.post("/api/nodes/run-all", (_req: Request, res: Response) => {
 
   broadcastEvent({
     type: "fleet_run_started",
-    message: `Triggered fleet agent run across ${nodes.length} nodes`,
+    message: `Triggered fleet agent run across ${nodes.length} nodes (by ${actor})`,
     timestamp: nowIso
   });
 
@@ -927,7 +1240,7 @@ app.get("/api/groups", (_req: Request, res: Response) => {
 });
 
 // Create group
-app.post("/api/groups", (req: Request, res: Response) => {
+app.post("/api/groups", requireRole("admin", "operator"), (req: Request, res: Response) => {
   const { name, description, environment, classes } = req.body;
   if (!name) return res.status(400).json({ error: "name is required" });
 
@@ -1096,10 +1409,12 @@ const handleNodeRun = (req: Request, res: Response) => {
 
   res.json({ success: true, message: `Puppet run started for ${certname}`, status: "started" });
 
+  const actor = (req as any).authUser?.username || "admin";
+
   broadcastEvent({
     type: "node_run_started",
     certname,
-    message: `Triggered puppet agent -t on ${certname}`,
+    message: `Triggered puppet agent -t on ${certname} (by ${actor})`,
     timestamp: nowIso
   });
 
@@ -1157,8 +1472,21 @@ const handleNodeRun = (req: Request, res: Response) => {
   }, 2500);
 };
 
-app.post("/api/run/:certname", handleNodeRun);
-app.post("/api/nodes/:certname/run", handleNodeRun);
+app.post("/api/run/:certname", requireRole("admin", "operator"), handleNodeRun);
+app.post("/api/nodes/:certname/run", requireRole("admin", "operator"), handleNodeRun);
+
+// Ensure unknown /api/* routes and Express errors always return JSON (never HTML)
+app.use("/api", (_req: Request, res: Response) => {
+  res.status(404).json({ error: "API endpoint not found" });
+});
+
+app.use((err: any, req: Request, res: Response, next: any) => {
+  if (req.path.startsWith("/api")) {
+    const status = err?.status || err?.statusCode || 500;
+    return res.status(status).json({ error: err?.message || "Internal server error" });
+  }
+  next(err);
+});
 
 // Static serving & Vite middleware
 async function startServer() {

@@ -115,7 +115,6 @@ export interface NodeGroup {
 }
 
 export interface DashboardMetrics {
-  masterHost?: string;
   totalNodes: number;
   compliantNodes: number;
   changedNodes: number;
@@ -124,6 +123,7 @@ export interface DashboardMetrics {
   pendingNodes: number;
   totalReportsToday: number;
   avgRunDuration: number;
+  puppetMasterHost?: string;
   historyTimeline: {
     timestamp: string;
     unchanged: number;
@@ -142,3 +142,23 @@ export interface LivePuppetEvent {
   message: string;
   timestamp: string;
 }
+
+export type UserRole = 'admin' | 'operator' | 'viewer';
+
+export interface AuthUser {
+  username: string;
+  displayName?: string;
+  role: UserRole;
+  mustChangePassword?: boolean;
+}
+
+export interface ManagedUser {
+  username: string;
+  displayName: string;
+  role: UserRole;
+  mustChangePassword: boolean;
+  createdAt: string;
+  updatedAt: string;
+  createdBy?: string;
+}
+
